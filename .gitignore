@@ -1,0 +1,46 @@
+# Java / Maven
+**/target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.zip
+*.tar.gz
+*.rar
+hs_err_pid*
+replay_pid*
+*.log
+.mvn/wrapper/maven-wrapper.jar
+
+# Node / Vite
+**/node_modules/
+**/dist/
+**/dist-ssr/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.tsbuildinfo
+
+# IDEs & Editors
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+.vscode/*
+!.vscode/extensions.json
+.classpath
+.project
+.settings/
+.eclipse/
+.apt_generated/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
