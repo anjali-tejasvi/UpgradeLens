@@ -1,56 +1,45 @@
-# UpgradeLens — MVP Specification
+# UpgradeLens — v1 Specification (Weekend MVP)
 
 ## 1. Goal & Scope
 
-UpgradeLens is a stateless weekend MVP web app. Developers paste a Maven `pom.xml` and immediately get EOL status, known CVEs, per-dependency risk scores, an ordered upgrade roadmap with breaking-change warnings, and a copyable Markdown report.
+UpgradeLens is a stateless weekend MVP web app. Users paste a Maven `pom.xml` and get Java/Spring Boot EOL status, dependency vulnerabilities, per-dependency risk scores, a staged upgrade roadmap (≤3 steps), and a copyable Markdown report.
 
-**Stack:** React + TypeScript + Vite (`frontend/`), Spring Boot 3.x + Java 17+ (`backend/`), no database, no authentication.
+**Stack:** React + TypeScript + Vite (`frontend/`), Spring Boot 3.x + Java 17+ (`backend/`), no database, no login.
 
-**External APIs (free, no key required):**
-- `endoflife.date` v1: `GET https://endoflife.date/api/v1/products/{product}` — Java & Spring Boot (plus curated libs) support dates and EOL status (follows `301`, 6h in-memory cache; note 404 bodies are HTML).
-- `OSV.dev`: `POST https://api.osv.dev/v1/querybatch` (chunks of ≤1000 purls, returns `{id, modified}` stubs only) + bounded-concurrency `GET https://api.osv.dev/v1/vulns/{id}` (max 6 concurrent) — CVEs, CVSS, severity, and fixed versions.
-- Maven Central: `GET https://repo1.maven.org/maven2/{groupPath}/{artifactId}/maven-metadata.xml` — latest release version for arbitrary dependencies to detect major-version lag (6h in-memory cache, 3s timeout, max 6 concurrent).
-
-**Non-goals (MVP):** No Gradle support, no multi-module/remote parent POM resolution, no transitive dependency tree resolution, no login/history/persistence, no automated PRs or code rewriting.
+**External APIs (free, no key):**
+- `endoflife.date` v1: `GET https://endoflife.date/api/v1/products/{product}` — **Java and Spring Boot only** in v1 (follows `301`; 404 body is HTML; 6h in-memory cache).
+- `OSV.dev`: `POST https://api.osv.dev/v1/querybatch` + `GET https://api.osv.dev/v1/vulns/{id}` — known vulnerabilities for Maven dependencies.
 
 ---
 
 ## 2. User Flow
 
-1. User opens UpgradeLens and pastes a `pom.xml` (or clicks **Load sample** with a legacy Spring Boot 2.7 / Java 11 example).
-2. User clicks **Analyze** → frontend calls `POST /api/v1/analyze`.
+1. User pastes a `pom.xml` (or clicks **Load sample** to load `samples/legacy-boot-2.7.pom.xml`).
+2. User clicks **Analyze** → frontend sends `POST /api/v1/analyze`.
 3. App displays:
-   - **Runtime summary cards:** Java & Spring Boot detected versions, EOL status, support end date, latest line.
-   - **Dependency risk table:** Filterable/sortable by risk (`RED`, `ORANGE`, `GREEN`, `UNKNOWN`), showing coordinates, version, CVE count, highest severity, and suggested fix version.
-   - **Upgrade roadmap:** Ordered steps with breaking-change warnings (e.g., Jakarta namespace, Spring Security DSL).
-   - **Partial-data banner** (if an upstream API timed out or versions could not be resolved).
-4. User clicks **Copy as Markdown** → copies a clean GFM report to clipboard with toast confirmation.
-5. User can edit the pasted `pom.xml` and re-analyze without leaving the page.
+   - **Runtime cards:** Java & Spring Boot detected versions, EOL status, support end date, latest release.
+   - **Dependency risk table:** Static table ordered server-side (`RED → ORANGE → GREEN → UNKNOWN`, then `groupId:artifactId`) with version source badge, inline CVE links, and `fixedVersion`.
+   - **Upgrade roadmap:** Max 3 ordered steps with breaking-change warnings.
+   - **Partial-data banner** whenever `partialData` is `true` or `warnings` is non-empty.
+4. User clicks **Copy as Markdown** → copies a GFM report to the clipboard.
 
 ---
 
 ## 3. API Endpoints
 
 ### `GET /api/v1/health`
-Returns `{ "status": "ok" }` for basic liveness checks.
+Returns `200 OK` with `{ "status": "ok" }`.
 
 ### `POST /api/v1/analyze`
 
-**Request:**
-```json
-{
-  "pomXml": "<project>...</project>"
-}
-```
+**Request:** `{ "pomXml": "<project>...</project>" }`
 
 **Response (`200 OK`):**
 ```json
 {
-  "analyzedAt": "2026-12-25T11:50:00Z",
+  "analyzedAt": "2026-12-25T12:25:00Z",
   "partialData": false,
-  "warnings": [
-    "Could not resolve version for com.example:internal-lib (missing <version> and not in dependencyManagement)"
-  ],
+  "warnings": [],
   "runtime": {
     "java": {
       "product": "java",
@@ -74,14 +63,38 @@ Returns `{ "status": "ok" }` for basic liveness checks.
     }
   },
   "summary": {
-    "totalDependencies": 12,
-    "red": 3,
-    "orange": 4,
-    "green": 4,
-    "unknown": 1,
-    "totalVulnerabilities": 6
+    "totalDependencies": 2,
+    "red": 0,
+    "orange": 1,
+    "green": 1,
+    "unknown": 0,
+    "totalVulnerabilities": 1
   },
   "dependencies": [
+    {
+      "groupId": "com.fasterxml.jackson.core",
+      "artifactId": "jackson-databind",
+      "version": "2.13.3",
+      "versionResolved": true,
+      "versionSource": "EXPLICIT",
+      "scope": "compile",
+      "optional": false,
+      "risk": "ORANGE",
+      "reasons": ["HIGH CVE (CVE-2022-42003)"],
+      "fixedVersion": "2.13.4.2",
+      "fixNote": null,
+      "vulnerabilities": [
+        {
+          "id": "GHSA-jjjh-jjxp-wpff",
+          "aliases": ["CVE-2022-42003"],
+          "severity": "HIGH",
+          "cvssScore": null,
+          "summary": "Deep wrapper array nesting causes DoS",
+          "fixedVersion": "2.13.4.2",
+          "url": "https://osv.dev/vulnerability/GHSA-jjjh-jjxp-wpff"
+        }
+      ]
+    },
     {
       "groupId": "org.springframework.boot",
       "artifactId": "spring-boot-starter-web",
@@ -89,51 +102,17 @@ Returns `{ "status": "ok" }` for basic liveness checks.
       "versionResolved": true,
       "versionSource": "BOM_MANAGED",
       "scope": "compile",
-      "risk": "RED",
-      "reasons": ["Spring Boot 2.7 line is EOL"],
-      "isEol": true,
-      "latestKnownVersion": "4.1.2",
+      "optional": false,
+      "risk": "GREEN",
+      "reasons": ["No CRITICAL/HIGH CVEs reported for starter artifact"],
       "fixedVersion": null,
+      "fixNote": null,
       "vulnerabilities": []
-    },
-    {
-      "groupId": "com.fasterxml.jackson.core",
-      "artifactId": "jackson-databind",
-      "version": "2.13.5",
-      "versionResolved": true,
-      "versionSource": "EXPLICIT",
-      "scope": "compile",
-      "risk": "RED",
-      "reasons": ["CRITICAL CVE (CVE-2022-42003)", "Major version behind (2.x → 3.x)"],
-      "isEol": null,
-      "latestKnownVersion": "3.1.8",
-      "fixedVersion": "2.13.4.2",
-      "vulnerabilities": [
-        {
-          "id": "GHSA-jjjh-jjxp-wpff",
-          "aliases": ["CVE-2022-42003"],
-          "severity": "CRITICAL",
-          "cvssScore": 9.8,
-          "summary": "Deep wrapper array nesting causes DoS",
-          "fixedVersion": "2.13.4.2",
-          "url": "https://osv.dev/vulnerability/GHSA-jjjh-jjxp-wpff"
-        }
-      ]
     }
   ],
   "roadmap": [
     {
       "order": 1,
-      "phase": "FRAMEWORK",
-      "title": "Stage 1: Patch Spring Boot 2.7.14 → 2.7.18 (current major latest patch)",
-      "fromVersion": "2.7.14",
-      "toVersion": "2.7.18",
-      "priority": "MEDIUM",
-      "isIntermediateStep": true,
-      "warnings": ["Intermediate step only (2.7.x is EOL); fix deprecations before crossing a major version."]
-    },
-    {
-      "order": 2,
       "phase": "RUNTIME",
       "title": "Upgrade Java 11 → 21",
       "fromVersion": "11",
@@ -146,29 +125,46 @@ Returns `{ "status": "ok" }` for basic liveness checks.
       ]
     },
     {
+      "order": 2,
+      "phase": "FRAMEWORK",
+      "title": "Stage 1: Spring Boot 2.7.14 → 3.5.x (intermediate major step)",
+      "fromVersion": "2.7.14",
+      "toVersion": "3.5.x",
+      "priority": "HIGH",
+      "isIntermediateStep": true,
+      "warnings": [
+        "Migrate javax.* imports to jakarta.* across code and dependencies.",
+        "Replace WebSecurityConfigurerAdapter with SecurityFilterChain beans and lambda DSL."
+      ]
+    },
+    {
       "order": 3,
       "phase": "FRAMEWORK",
-      "title": "Stage 2: Upgrade Spring Boot 2.7.18 → 4.1.2 (supported GA, longest OSS runway)",
-      "fromVersion": "2.7.18",
+      "title": "Stage 2: Spring Boot 3.5.x → 4.1.2 (supported GA target)",
+      "fromVersion": "3.5.x",
       "toVersion": "4.1.2",
       "priority": "HIGH",
       "isIntermediateStep": false,
       "warnings": [
-        "2.x → 3.x: Migrate javax.* imports to jakarta.* across code and dependencies.",
-        "2.x → 3.x: Replace removed WebSecurityConfigurerAdapter with SecurityFilterChain beans and lambda DSL.",
-        "3.x → 4.x: Align with Spring Framework 7 / Jakarta EE 11 and remove deprecated 3.x properties/starters."
+        "Align with Spring Framework 7 / Jakarta EE 11 and remove deprecated 3.x properties/starters."
       ]
     }
   ]
 }
 ```
 
-**Error Response (`4xx` / `5xx`, RFC 9457-style JSON):**
+**Contract rules:**
+- `runtime.java` and `runtime.springBoot` are **always non-null** objects. If not detected in `pom.xml`, set `currentVersion: null`, `isEol: null`, `eolDate: null`, `risk: "UNKNOWN"`.
+- `summary` counts **`dependencies[]` only** (`runtime` cards are **excluded** from `totalDependencies` and risk buckets). `totalVulnerabilities` is the sum of `vulnerabilities.length` across all items in `dependencies[]`.
+- Error responses use **RFC 9457 `ProblemDetail`** with an extension `code` property:
 ```json
 {
-  "code": "INVALID_XML",
-  "message": "Malformed XML at line 14, column 8: expected closing tag </dependency>.",
-  "timestamp": "2026-12-25T11:50:00Z"
+  "type": "about:blank",
+  "title": "Invalid XML",
+  "status": 400,
+  "detail": "Malformed XML at line 14, column 8: expected closing tag </dependency>.",
+  "instance": "/api/v1/analyze",
+  "code": "INVALID_XML"
 }
 ```
 
@@ -176,102 +172,126 @@ Returns `{ "status": "ok" }` for basic liveness checks.
 
 ## 4. Data Model
 
-Core backend Java records (mirrored as TypeScript interfaces in `frontend/src/types/analysis.ts`):
-
-- `RiskLevel`: enum `RED | ORANGE | GREEN | UNKNOWN`
-- `Severity`: enum `CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN`
-- `VersionSource`: enum `EXPLICIT | PROPERTY | DEPENDENCY_MANAGEMENT | BOM_MANAGED | UNRESOLVED`
+Java records in `backend` mirrored as TypeScript interfaces in `frontend/src/types/analysis.ts`:
+- `RiskLevel`: `RED | ORANGE | GREEN | UNKNOWN`
+- `Severity`: `CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN`
+- `VersionSource`: `EXPLICIT | PROPERTY | DEPENDENCY_MANAGEMENT | BOM_MANAGED | UNRESOLVED`
 - `RuntimeComponent`: `product`, `currentVersion?`, `latestVersion?`, `isEol?`, `eolDate?`, `source`, `risk`, `notes?`
-- `DependencyFinding`: `groupId`, `artifactId`, `version?`, `versionResolved`, `versionSource`, `scope`, `risk`, `reasons[]`, `isEol?`, `latestKnownVersion?`, `fixedVersion?`, `vulnerabilities[]`
-- `Vulnerability`: `id`, `aliases[]`, `severity`, `cvssScore?`, `summary`, `fixedVersion?`, `url`
+- `DependencyFinding`: `groupId`, `artifactId`, `version?`, `versionResolved`, `versionSource`, `scope`, `optional`, `risk`, `reasons[]`, `fixedVersion?`, `fixNote?`, `vulnerabilities[]`
+- `Vulnerability`: `id`, `aliases[]`, `severity`, `cvssScore` (`null` in v1), `summary`, `fixedVersion?`, `url`
 - `RoadmapStep`: `order`, `phase` (`RUNTIME | FRAMEWORK | DEPENDENCY | VERIFY`), `title`, `fromVersion?`, `toVersion?`, `priority` (`HIGH | MEDIUM | LOW`), `isIntermediateStep`, `warnings[]`
 - `AnalysisSummary`: `totalDependencies`, `red`, `orange`, `green`, `unknown`, `totalVulnerabilities`
 - `AnalysisReport`: `analyzedAt`, `partialData`, `warnings[]`, `runtime { java, springBoot }`, `summary`, `dependencies[]`, `roadmap[]`
-- `ApiError`: `code`, `message`, `timestamp`
-
-**POM extraction rules:**
-- Java version: check `<properties>` in order: `java.version`, `maven.compiler.release`, `maven.compiler.target`, `maven.compiler.source`.
-- Spring Boot version: `<parent>` (`spring-boot-starter-parent`), else `<dependencyManagement>` import (`spring-boot-dependencies`), else explicit `spring-boot-starter*` version.
-- Dependency versions (in order): explicit `<version>` (`EXPLICIT`) → simple `${property}` / `${project.version}` (`PROPERTY`) → local `<dependencyManagement>` (`DEPENDENCY_MANAGEMENT`) → if artifact is a Spring Boot starter or under `org.springframework.boot` and Spring Boot version is known, inherit it (`BOM_MANAGED`, `versionResolved: true`). Otherwise mark `versionResolved: false`, `versionSource: UNRESOLVED`, `risk: UNKNOWN`, and emit a warning.
-- Build OSV Package URLs as `pkg:maven/{groupId}/{artifactId}@{version}` (skip only when `versionResolved` is `false`).
 
 ---
 
-## 5. Risk Rules
+## 5. Security, POM Parsing & External Lookup Rules
 
-Evaluate in strict precedence order (highest risk wins):
+### Mandatory Security Controls
+- **Single shared `HardenedXmlParser`:** `FEATURE_SECURE_PROCESSING=true`, `disallow-doctype-decl=true`, `external-general-entities=false`, `external-parameter-entities=false`, `load-external-dtd=false`, `setXIncludeAware(false)`, `setExpandEntityReferences(false)`, `ACCESS_EXTERNAL_DTD=""`, `ACCESS_EXTERNAL_SCHEMA=""`.
+- **Input size limits:** Enforce an HTTP request body-size cap (600 KB) via servlet/filter config **before** JSON deserialization, **plus** a UTF-8 byte-length check on `pomXml` (`≤ 512 KB`).
+- **Coordinate & version validation:** Validate `groupId` and `artifactId` with `^[A-Za-z0-9._-]+$`; reject `..`, `/`, `\`, whitespace, unresolved `${...}`, and version ranges (`[`, `]`, `(`, `)`, `,`). Invalid items skip external lookup with a warning and `risk: UNKNOWN`.
 
-| Risk | Condition |
+### POM Parsing Rules
+- **Direct XML paths only:** `/project/dependencies/dependency`, `/project/dependencyManagement/dependencies/dependency`, `/project/properties/*`, `/project/parent/*`. Skip `<profiles>` and `<build><plugins>`.
+- **Java version normalization:** Check `java.version`, `maven.compiler.release`, `maven.compiler.target`, `maven.compiler.source`. Normalize `1.8` → `8`, `1.7` → `7`, `17.0.2` → `17`, `21.0.5+1` → `21`.
+- **Property interpolation:** Resolve `${...}` against `<properties>`, `${project.version}`, and `${project.parent.version}` with **cycle detection** and **max depth 5**.
+- **Version resolution order:** `EXPLICIT` → `PROPERTY` → `DEPENDENCY_MANAGEMENT` → if artifact is a Spring Boot starter (`spring-boot-starter*`) or under `org.springframework.boot` and Boot version is known, inherit it (`BOM_MANAGED`, `versionResolved: true`). Else `UNRESOLVED` (`versionResolved: false`, `risk: UNKNOWN`, warning).
+- **Duplicate coordinates (`groupId:artifactId`):** Keep the last declaration in document order and emit a duplicate-coordinate warning.
+- **`test` and `optional` scopes:** Included in results and queried against OSV; display `scope` and `optional` flags honestly.
+
+### Bounded OSV Fan-Out & Severity
+- Cap at **100** resolved dependencies queried per request and **50** unique vuln-detail fetches (`GET /v1/vulns/{id}`) per request, with **max 6 concurrent** calls.
+- Deduplicate vuln IDs before fetching; cache vuln details in a **bounded in-memory cache** (max 500 entries, 6h TTL, LRU eviction).
+- Enforce an overall **12-second request deadline** across all upstream calls (4s `endoflife.date`, 5s `querybatch`, 3s per `vulns/{id}`).
+- `querybatch` pagination: single batch (≤100 queries, under OSV's 1,000 limit); if any entry includes `next_page_token`, do not paginate further in v1 — set `partialData: true` and emit a truncation warning.
+- Whenever any cap, pagination limit, deadline, or upstream error triggers, set `partialData: true` with a warning.
+- **Severity mapping (v1):** Use `database_specific.severity` **only** (case-insensitive). Map `MODERATE` → `MEDIUM`; keep `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`; else `UNKNOWN`. Do **not** parse CVSS vectors (`cvssScore` is `null`).
+
+### `fixedVersion` Selection (Never a Downgrade)
+- Match **exact** Maven purl (`pkg:maven/{groupId}/{artifactId}@{version}`) in OSV `affected[]`.
+- Extract candidate fixed versions and keep only **stable** versions strictly greater than `currentVersion` using Maven version comparison (`ComparableVersion`).
+- **Per CVE:** prefer lowest valid fix in the **same major line**; else lowest higher valid fix.
+- **Across multiple CVEs on one dependency:** take the **maximum** of the per-CVE chosen fixes. If **any** CVE lacks a valid higher stable fix, set dependency `fixedVersion: null` with a `fixNote` explaining at least one advisory has no higher stable fix.
+
+---
+
+## 6. Risk & Roadmap Rules
+
+| Risk | Condition (strict precedence, highest wins) |
 | --- | --- |
-| `RED` | Component is past OSS EOL (`endoflife.date`), **OR** has any CVE with `CRITICAL` severity / CVSS ≥ 9.0 |
-| `ORANGE` | Major version behind (`currentMajor < latestMajor` from Maven Central or `endoflife.date`), **OR** has any CVE with `HIGH` severity / CVSS 7.0–8.9 |
-| `GREEN` | Version resolved, not EOL, not a major version behind, and no `CRITICAL`/`HIGH` CVEs (may still show `MEDIUM`/`LOW` advisories) |
-| `UNKNOWN` | `versionSource` is `UNRESOLVED`, **OR** Maven Central/`endoflife.date`/`OSV.dev` failed for this item and no `RED`/`ORANGE` signal was found |
+| `RED` | Past OSS EOL (`endoflife.date`) **OR** any `CRITICAL` CVE |
+| `ORANGE` | Any `HIGH` CVE **OR** OSS EOL within 6 months (`eolDate <= today + 6 months`) |
+| `GREEN` | Version resolved, not EOL (and >6 months runway), and no `CRITICAL`/`HIGH` CVEs |
+| `UNKNOWN` | `UNRESOLVED` version, invalid coordinates, **OR** failed/truncated lookup with no `RED`/`ORANGE` signal |
 
-**CVSS mapping (OSV):** Prefer `database_specific.severity`; else parse CVSS v3.x/v4.0 from `severity[]` (Critical ≥ 9.0, High 7.0–8.9, Medium 4.0–6.9, Low 0.1–3.9), else `UNKNOWN`. **Maven Central:** parse `<release>` from `maven-metadata.xml`; ignore snapshot/alpha/beta/RC/milestone tags when selecting the latest stable release.
+**Note:** In v1, EOL status applies to **Java and Spring Boot runtime components only**; dependency risk is driven by OSV vulnerabilities (plus `UNRESOLVED`/lookup failures).
 
-**Curated `endoflife.date` mapping (MVP):** Runtime: `java`, `spring-boot`. Optional deps: `org.springframework:spring-core` → `spring-framework`, `org.springframework.security:*` → `spring-security`, `org.apache.tomcat.embed:*` → `tomcat`, `org.apache.logging.log4j:*` → `log4j`, `org.hibernate.orm:*` → `hibernate`.
-
-**Roadmap ordering & target rules:**
-- **Final Spring Boot target:** Latest supported GA line with the **longest remaining OSS support runway** (`endoflife.date`), using its **latest patch release**. **Never** recommend an EOL version as the final target.
-- **Staged upgrades when crossing a major version** (instead of one direct jump): (1) patch to latest patch of current major line (`isIntermediateStep: true`), (2) upgrade Java if required (`8/11 → 17/21/25`), (3) move to target Spring Boot GA line (include `2→3` Jakarta/Spring Security lambda DSL and `3→4` Spring Framework 7/Jakarta EE 11 warnings), (4) `RED` then `ORANGE` dependencies (prefer OSV `fixedVersion`, else Maven Central latest stable; warn on major bumps like Log4j 1→2, Jackson 2→3, Hibernate 5→6), (5) verify & re-scan.
+**Roadmap (maximum 3 steps, never one direct jump across majors):**
+- Target **latest supported GA Spring Boot line with longest remaining OSS runway** (latest patch). **Never** recommend an EOL version as the final target.
+- Stage major crossings step by step (e.g., `2.7 → 3.x → 4.x`):
+  1. Java upgrade first if required by the next Boot major (e.g., `11 → 21`).
+  2. Intermediate Boot major step (`isIntermediateStep: true`, e.g., `2.7.14 → 3.5.x` with `javax.*` → `jakarta.*` and Spring Security lambda DSL warnings).
+  3. Final supported GA Boot target (e.g., `3.5.x → 4.1.2` with Spring Framework 7 / Jakarta EE 11 warnings).
+- If fewer than 3 steps are used, optionally add a `DEPENDENCY` step summarizing `RED`/`ORANGE` upgrades.
 
 ---
 
-## 6. Error Cases & Resilience
+## 7. Error Cases (RFC 9457 `ProblemDetail`)
 
-| Scenario | HTTP | Code | Handling |
+| Scenario | HTTP | `code` | Handling |
 | --- | --- | --- | --- |
-| Empty or whitespace `pomXml` | 400 | `EMPTY_INPUT` | Reject with validation message |
-| Payload > 512 KB | 413 | `PAYLOAD_TOO_LARGE` | Reject before XML parsing |
-| Malformed XML or XXE attempt | 400 | `INVALID_XML` | Hardened `DocumentBuilderFactory` (disable DTDs, external entities, XInclude); return line/column |
-| Valid XML, not Maven (`<project>` missing) | 400 | `NOT_A_POM` | Prompt user to paste a Maven `pom.xml` |
-| Unresolved non-Boot dependency version | 200 | — | Never fail; emit warning; set `versionSource: UNRESOLVED`, `versionResolved: false`, `risk: UNKNOWN` |
-| `endoflife.date` timeout / 5xx / 429 | 200 | — | 4s timeout, 1 retry on 5xx, stale-cache fallback, `partialData: true` + warning |
-| `OSV.dev` timeout / 5xx / partial detail fail | 200 | — | 6s `querybatch` / 4s `vulns/{id}` timeout; skip failed IDs, `partialData: true` + warning |
-| Maven Central timeout / 404 / error | 200 | — | 3s timeout, stale-cache fallback; mark item `UNKNOWN` (unless `RED`/`ORANGE` already hit), `partialData: true` + warning |
-| All upstream APIs unreachable | 502 | `UPSTREAM_UNAVAILABLE` | Return error with retry guidance |
+| Empty/whitespace `pomXml` or bad JSON | 400 | `EMPTY_INPUT` / `BAD_REQUEST` | Reject with validation detail |
+| Malformed XML or XXE attempt | 400 | `INVALID_XML` | Rejected by `HardenedXmlParser`; include line/column |
+| Valid XML, missing `<project>` root | 400 | `NOT_A_POM` | Prompt user to paste a Maven `pom.xml` |
+| HTTP body > 600 KB or UTF-8 `pomXml` > 512 KB | 413 | `PAYLOAD_TOO_LARGE` | Reject before parsing |
+| Unexpected internal error | 500 | `INTERNAL_ERROR` | Safe generic message (no stack trace) |
+| **Every** attempted upstream failed, no usable cache | 502 | `UPSTREAM_UNAVAILABLE` | Return retry guidance |
+| Partial failure / timeout / cap hit / unresolved dep | 200 | — | Set `partialData: true` + descriptive `warnings[]` |
 
 ---
 
-## 7. Folder Structure
+## 8. Folder Structure
 
 ```text
 UpgradeLens/
 ├── SPEC.md / README.md
-├── samples/                     # legacy-boot-2.7.pom.xml, modern-boot-4.pom.xml
-├── backend/
-│   ├── pom.xml
-│   └── src/
-│       ├── main/java/dev/upgradelens/
-│       │   ├── UpgradeLensApplication.java
-│       │   ├── config/          # RestClient, CORS, 6h TTL cache
-│       │   ├── api/             # AnalyzeController, GlobalExceptionHandler
-│       │   ├── model/           # Java records (AnalysisReport, VersionSource, etc.)
-│       │   ├── parser/          # SecurePomParser, PropertyResolver (incl. BOM inference)
-│       │   ├── client/          # EndOfLifeClient, OsvClient, MavenCentralClient
-│       │   └── service/         # AnalysisService, RiskEvaluator, RoadmapBuilder
-│       └── test/java/dev/upgradelens/
-└── frontend/
-    ├── package.json / vite.config.ts   # Proxy /api -> localhost:8080 in dev
-    └── src/
-        ├── types/analysis.ts / api/analyze.ts / utils/markdownReport.ts
-        ├── components/          # PomInput, RuntimeCards, RiskTable, RoadmapView, CopyMarkdownButton
-        └── App.tsx
+├── samples/legacy-boot-2.7.pom.xml
+├── backend/src/main/java/dev/upgradelens/
+│   ├── UpgradeLensApplication.java
+│   ├── config/          # RestClient, CORS, body-size filter, bounded caches
+│   ├── api/             # AnalyzeController, GlobalExceptionHandler (ProblemDetail)
+│   ├── model/           # Java records (AnalysisReport, VersionSource, etc.)
+│   ├── parser/          # HardenedXmlParser, PomExtractor, PropertyResolver
+│   ├── client/          # EndOfLifeClient, OsvClient
+│   └── service/         # AnalysisService, FixedVersionSelector, RiskEvaluator, RoadmapBuilder
+└── frontend/src/
+    ├── types/analysis.ts
+    ├── api/analyze.ts
+    ├── utils/markdownReport.ts
+    ├── components/      # PomInput, RuntimeCards, RiskTable, RoadmapView, CopyMarkdownButton
+    └── App.tsx
 ```
 
 ---
 
-## 8. Task List (PR-Sized Steps)
+## 9. Weekend v1 Task List (PR-Sized)
 
-1. **PR 1 — Scaffolding:** Add Spring Boot `backend/` (Java 17+), Vite React+TS `frontend/` with `/api` proxy, `GET /api/v1/health`, and `samples/*.pom.xml`.
-2. **PR 2 — Secure POM parser:** `SecurePomParser` (XXE-safe DOM, `${property}` / `<dependencyManagement>` / `BOM_MANAGED` starter inference) + unit tests.
-3. **PR 3 — `endoflife.date` client & cache:** `/api/v1/products/{product}` with 301 handling, 6h cache, longest-runway GA target selection + mock tests.
-4. **PR 4 — `OSV.dev` batch client:** `querybatch` chunking + bounded-concurrency `GET /v1/vulns/{id}`, CVSS mapping, partial-failure handling + tests.
-5. **PR 5 — Maven Central client:** `maven-metadata.xml` parser (stable release only), 3s timeout, 6h cache, `UNKNOWN` fallback on error + tests.
-6. **PR 6 — Risk evaluator & roadmap builder:** `RiskEvaluator` precedence rules + staged `RoadmapBuilder` (non-EOL final target, Boot 2→3→4 warnings) + tests.
-7. **PR 7 — `POST /api/v1/analyze` & error handling:** Wire `AnalysisService`, `AnalyzeController`, size/XML validation, `GlobalExceptionHandler`, CORS + integration test.
-8. **PR 8 — Frontend input & runtime cards:** `PomInput` (paste, sample, loading/error) and `RuntimeCards` (EOL badges, partial-data banner).
-9. **PR 9 — Frontend risk table & roadmap:** Filterable/sortable `RiskTable` (`BOM_MANAGED` badge, expandable CVEs) and staged `RoadmapView`.
-10. **PR 10 — Copy as Markdown:** `utils/markdownReport.ts` (GFM formatter) + `CopyMarkdownButton` with clipboard feedback and unit test.
-11. **PR 11 — Polish & README:** Responsive layout, edge-case smoke test with both samples, and run instructions in `README.md`.
+1. **PR 1 — Scaffolding:** Spring Boot `backend/` (Java 17+, body-size limit filter, `/api/v1/health`), Vite React+TS `frontend/` (`/api` proxy), and `samples/legacy-boot-2.7.pom.xml`.
+2. **PR 2 — `HardenedXmlParser` & POM extractor:** XXE-safe parser, direct XML paths, Java normalization, cycle-safe property resolution, duplicate/coordinate validation, `BOM_MANAGED` inference + unit tests.
+3. **PR 3 — `EndOfLifeClient`:** `endoflife.date` v1 for `java` & `spring-boot`, 301 handling, 6h cache, longest-runway GA target selection + mock tests.
+4. **PR 4 — `OsvClient` & `FixedVersionSelector`:** `querybatch` + bounded-cache/concurrency `vulns/{id}`, `database_specific.severity` mapping (`MODERATE → MEDIUM`), exact-purl non-downgrade fix selection, caps & 12s deadline + tests.
+5. **PR 5 — `RiskEvaluator`, `RoadmapBuilder` & `POST /api/v1/analyze`:** Precedence rules, ≤3-step staged roadmap, `summary` counting, RFC 9457 `ProblemDetail` handler (400/413/500/502) + integration test.
+6. **PR 6 — Frontend MVP:** `PomInput`, `RuntimeCards`, static `RiskTable` (inline CVE links, `versionSource` badge), `RoadmapView`, partial-data banner.
+7. **PR 7 — Copy as Markdown & README:** `markdownReport.ts` + `CopyMarkdownButton`, end-to-end sample smoke test, and `README.md`.
+
+---
+
+## 10. Deferred to v2
+
+- Maven Central `maven-metadata.xml` lookup and **major-version-behind** detection.
+- Curated `endoflife.date` library mappings (`spring-framework`, `spring-security`, `tomcat`, `log4j`, `hibernate`).
+- CVSS v3.x/v4.0 vector parsing and numeric `cvssScore`.
+- Full OSV `querybatch` pagination (`next_page_token` looping).
+- Multiple sample POMs, frontend filter/sort controls, expandable CVE detail drawers.
+- Maven `<profiles>`, `<build><plugins>`, multi-module/remote parent POM resolution, Gradle support.
