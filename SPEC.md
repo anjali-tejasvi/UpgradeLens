@@ -209,7 +209,7 @@ Java records in `backend` mirrored as TypeScript interfaces in `frontend/src/typ
 - **Severity mapping (v1):** Use `database_specific.severity` **only** (case-insensitive). Map `MODERATE` → `MEDIUM`; keep `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`; else `UNKNOWN`. Do **not** parse CVSS vectors (`cvssScore` is `null`).
 
 ### `fixedVersion` Selection (Never a Downgrade)
-- Match **exact** Maven purl (`pkg:maven/{groupId}/{artifactId}@{version}`) in OSV `affected[]`.
+- Match Maven packages in OSV `affected[]` using either the exact versioned purl (`pkg:maven/{groupId}/{artifactId}@{version}`), the unversioned purl (`pkg:maven/{groupId}/{artifactId}`), or exact `ecosystem: "Maven"` plus `name: "{groupId}:{artifactId}"` when no `purl` is present (never match a different artifact or a different `@version`).
 - Extract candidate fixed versions and keep only **stable** versions strictly greater than `currentVersion` using Maven version comparison (`ComparableVersion`).
 - **Per CVE:** prefer lowest valid fix in the **same major line**; else lowest higher valid fix.
 - **Across multiple CVEs on one dependency:** take the **maximum** of the per-CVE chosen fixes. If **any** CVE lacks a valid higher stable fix, set dependency `fixedVersion: null` with a `fixNote` explaining at least one advisory has no higher stable fix.

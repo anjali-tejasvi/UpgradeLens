@@ -1,0 +1,222 @@
+package dev.upgradelens.service;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import dev.upgradelens.model.DependencyFinding;
+import dev.upgradelens.model.RiskLevel;
+import dev.upgradelens.model.RoadmapPhase;
+import dev.upgradelens.model.RoadmapPriority;
+import dev.upgradelens.model.RoadmapStep;
+import dev.upgradelens.model.RuntimeComponent;
+import org.apache.maven.artifact.versioning.ComparableVersion;
+import org.springframework.stereotype.Component;
+
+/**
+ * Builds a staged upgrade roadmap of at most 3 steps per SPEC.md section 6.
+ * Never recommends a direct cross-major Spring Boot jump and never targets an EOL version.
+ */
+@Component
+public class RoadmapBuilder {
+
+    static final int MAX_STEPS = 3;
+    private static final int MAX_DEPENDENCY_WARNINGS = 5;
+    private static final Pattern MAJOR_PATTERN = Pattern.compile("^(?:1\\.)?(\\d+)(?:[._+-].*)?$");
+
+    public List<RoadmapStep> build(
+            RuntimeComponent javaRuntime,
+            RuntimeComponent springBootRuntime,
+            List<DependencyFinding> dependencies) {
+        List<RoadmapStep> steps = new ArrayList<>();
+
+        Integer currentBootMajor = parseMajor(springBootRuntime != null ? springBootRuntime.currentVersion() : null);
+        String bootTarget = springBootRuntime != null ? springBootRuntime.latestVersion() : null;
+        Integer targetBootMajor = parseMajor(bootTarget);
+
+        Integer currentJavaMajor = parseMajor(javaRuntime != null ? javaRuntime.currentVersion() : null);
+        String javaTarget = javaRuntime != null ? javaRuntime.latestVersion() : null;
+        Integer targetJavaMajor = parseMajor(javaTarget);
+
+        // 1. Java runtime step first if required by the Boot target or if Java itself is RED/ORANGE.
+        if (currentJavaMajor != null && shouldUpgradeJava(javaRuntime, currentJavaMajor, targetJavaMajor, targetBootMajor)) {
+            String resolvedJavaTarget = resolveJavaTarget(currentJavaMajor, javaTarget, targetJavaMajor, targetBootMajor);
+            if (resolvedJavaTarget != null) {
+                RoadmapPriority priority = (javaRuntime.risk() == RiskLevel.RED
+                        || (targetBootMajor != null && targetBootMajor >= 3 && currentJavaMajor < 17))
+                        ? RoadmapPriority.HIGH
+                        : RoadmapPriority.MEDIUM;
+                steps.add(new RoadmapStep(
+                        steps.size() + 1,
+                        RoadmapPhase.RUNTIME,
+                        "Upgrade Java " + javaRuntime.currentVersion() + " -> " + resolvedJavaTarget,
+                        javaRuntime.currentVersion(),
+                        resolvedJavaTarget,
+                        priority,
+                        false,
+                        javaWarnings(currentJavaMajor)));
+            }
+        }
+
+        // 2. Staged Spring Boot framework steps (never a direct jump across majors).
+        if (currentBootMajor != null && targetBootMajor != null && bootTarget != null) {
+            String bootFrom = springBootRuntime.currentVersion();
+            RoadmapPriority bootPriority = (springBootRuntime.risk() == RiskLevel.RED
+                    || springBootRuntime.risk() == RiskLevel.ORANGE)
+                    ? RoadmapPriority.HIGH
+                    : RoadmapPriority.MEDIUM;
+
+            if (targetBootMajor > currentBootMajor) {
+                int nextMajor = currentBootMajor + 1;
+                int stageNumber = 1;
+                String rollingFrom = bootFrom;
+
+                while (nextMajor < targetBootMajor && steps.size() < MAX_STEPS) {
+                    String intermediateVersion = nextMajor + ".x";
+                    steps.add(new RoadmapStep(
+                            steps.size() + 1,
+                            RoadmapPhase.FRAMEWORK,
+                            "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + intermediateVersion
+                                    + " (intermediate major step)",
+                            rollingFrom,
+                            intermediateVersion,
+                            bootPriority,
+                            true,
+                            bootMajorWarnings(nextMajor)));
+                    rollingFrom = intermediateVersion;
+                    nextMajor++;
+                    stageNumber++;
+                }
+
+                if (steps.size() < MAX_STEPS) {
+                    String titlePrefix = stageNumber > 1 ? "Stage " + stageNumber + ": " : "";
+                    steps.add(new RoadmapStep(
+                            steps.size() + 1,
+                            RoadmapPhase.FRAMEWORK,
+                            titlePrefix + "Spring Boot " + rollingFrom + " -> " + bootTarget + " (supported GA target)",
+                            rollingFrom,
+                            bootTarget,
+                            bootPriority,
+                            false,
+                            bootMajorWarnings(targetBootMajor)));
+                }
+            } else if (targetBootMajor.equals(currentBootMajor)
+                    && new ComparableVersion(bootFrom).compareTo(new ComparableVersion(bootTarget)) < 0
+                    && steps.size() < MAX_STEPS) {
+                steps.add(new RoadmapStep(
+                        steps.size() + 1,
+                        RoadmapPhase.FRAMEWORK,
+                        "Upgrade Spring Boot " + bootFrom + " -> " + bootTarget + " (latest supported patch)",
+                        bootFrom,
+                        bootTarget,
+                        bootPriority,
+                        false,
+                        List.of("Verify release notes and test suite compatibility for patch upgrade.")));
+            }
+        }
+
+        // 3. Optional DEPENDENCY step summarizing RED/ORANGE upgrades only if fewer than 3 steps are used.
+        if (steps.size() < MAX_STEPS && dependencies != null) {
+            List<DependencyFinding> urgent = dependencies.stream()
+                    .filter(d -> d.risk() == RiskLevel.RED || d.risk() == RiskLevel.ORANGE)
+                    .toList();
+            if (!urgent.isEmpty()) {
+                long redCount = urgent.stream().filter(d -> d.risk() == RiskLevel.RED).count();
+                long orangeCount = urgent.stream().filter(d -> d.risk() == RiskLevel.ORANGE).count();
+                List<String> depWarnings = new ArrayList<>();
+                for (int i = 0; i < Math.min(urgent.size(), MAX_DEPENDENCY_WARNINGS); i++) {
+                    DependencyFinding d = urgent.get(i);
+                    String targetNote = d.fixedVersion() != null
+                            ? "-> " + d.fixedVersion()
+                            : (d.fixNote() != null ? "(" + d.fixNote() + ")" : "(review advisory)");
+                    depWarnings.add(d.groupId() + ":" + d.artifactId() + " " + d.version() + " " + targetNote);
+                }
+                if (urgent.size() > MAX_DEPENDENCY_WARNINGS) {
+                    depWarnings.add("...and " + (urgent.size() - MAX_DEPENDENCY_WARNINGS) + " more RED/ORANGE dependencies.");
+                }
+                steps.add(new RoadmapStep(
+                        steps.size() + 1,
+                        RoadmapPhase.DEPENDENCY,
+                        "Upgrade vulnerable dependencies (" + redCount + " RED, " + orangeCount + " ORANGE)",
+                        null,
+                        null,
+                        redCount > 0 ? RoadmapPriority.HIGH : RoadmapPriority.MEDIUM,
+                        false,
+                        depWarnings));
+            }
+        }
+
+        return List.copyOf(steps);
+    }
+
+    private static boolean shouldUpgradeJava(
+            RuntimeComponent javaRuntime,
+            int currentJavaMajor,
+            Integer targetJavaMajor,
+            Integer targetBootMajor) {
+        if (targetBootMajor != null && targetBootMajor >= 3 && currentJavaMajor < 17) {
+            return true;
+        }
+        if (javaRuntime != null
+                && (javaRuntime.risk() == RiskLevel.RED || javaRuntime.risk() == RiskLevel.ORANGE)
+                && targetJavaMajor != null
+                && targetJavaMajor > currentJavaMajor) {
+            return true;
+        }
+        return false;
+    }
+
+    private static String resolveJavaTarget(
+            int currentJavaMajor,
+            String javaTarget,
+            Integer targetJavaMajor,
+            Integer targetBootMajor) {
+        if (javaTarget != null && targetJavaMajor != null && targetJavaMajor > currentJavaMajor) {
+            if (targetBootMajor == null || targetBootMajor < 3 || targetJavaMajor >= 17) {
+                return javaTarget;
+            }
+        }
+        if (targetBootMajor != null && targetBootMajor >= 3 && currentJavaMajor < 17) {
+            return "17+";
+        }
+        return null;
+    }
+
+    private static List<String> javaWarnings(int currentJavaMajor) {
+        List<String> warnings = new ArrayList<>();
+        if (currentJavaMajor <= 11) {
+            warnings.add("Removed JDK modules (JAXB, Activation) require explicit dependencies.");
+        }
+        warnings.add("Strong encapsulation blocks illegal reflective access (--add-opens).");
+        return warnings;
+    }
+
+    private static List<String> bootMajorWarnings(int targetMajor) {
+        if (targetMajor == 3) {
+            return List.of(
+                    "Migrate javax.* imports to jakarta.* across code and dependencies.",
+                    "Replace WebSecurityConfigurerAdapter with SecurityFilterChain beans and lambda DSL.");
+        }
+        if (targetMajor >= 4) {
+            return List.of(
+                    "Align with Spring Framework 7 / Jakarta EE 11 and remove deprecated 3.x properties/starters.");
+        }
+        return List.of();
+    }
+
+    private static Integer parseMajor(String version) {
+        if (version == null || version.isBlank()) {
+            return null;
+        }
+        Matcher matcher = MAJOR_PATTERN.matcher(version.trim());
+        if (!matcher.matches()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(matcher.group(1));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+}

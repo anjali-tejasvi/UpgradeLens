@@ -2,7 +2,7 @@
 
 Stateless Maven `pom.xml` upgrade analyzer built with Spring Boot 3.x (`backend/`) and React + TypeScript + Vite (`frontend/`). See [SPEC.md](SPEC.md) for the full v1 specification.
 
-> **Status:** PR 3 complete (`GET /api/v1/health`, 600 KB request body-size limit filter, XXE-hardened `HardenedXmlParser` & `PomExtractor`, cached `EndOfLifeClient` for `endoflife.date` v1, placeholder frontend with `/api` dev proxy, and sample `pom.xml`). OSV lookup, risk evaluation, roadmap builder, `POST /api/v1/analyze`, and full UI features will be added in subsequent PRs.
+> **Status:** PR 4 complete (`GET /api/v1/health`, 600 KB request body-size limit filter, XXE-hardened `HardenedXmlParser` & `PomExtractor`, cached `EndOfLifeClient` for `endoflife.date` v1, bounded/cached `OsvClient` & non-downgrade `FixedVersionSelector`, placeholder frontend with `/api` dev proxy, and sample `pom.xml`). Risk evaluation, roadmap builder, `POST /api/v1/analyze`, and full UI features will be added in subsequent PRs.
 
 ## Prerequisites
 

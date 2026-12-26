@@ -102,7 +102,7 @@ class FixedVersionSelectorTest {
     }
 
     @Test
-    void ignoresNonMatchingPurlsAndHandlesEmptyList() {
+    void ignoresNonMatchingPurlsAndSupportsExactMavenNameFallback() {
         assertThat(selector.select("com.example", "app", "1.0.0", List.of()))
                 .isEqualTo(new FixedVersionSelector.FixSelection(null, null));
 
@@ -112,6 +112,23 @@ class FixedVersionSelectorTest {
                 selector.select("com.example", "app", "1.0.0", List.of(otherPackage));
         assertThat(result.fixedVersion()).isNull();
         assertThat(result.fixNote()).contains("no higher stable fix");
+
+        OsvVulnerabilityDetail otherVersionPurl = vulnWithFixes(
+                "GHSA-other-ver", "pkg:maven/com.example/app@0.9.0", "2.0.0");
+        assertThat(selector.select("com.example", "app", "1.0.0", List.of(otherVersionPurl)).fixedVersion())
+                .isNull();
+
+        OsvAffectedPackage nameOnlyPkg = new OsvAffectedPackage(
+                "Maven",
+                "com.example:app",
+                null,
+                List.of(new OsvAffectedRange("ECOSYSTEM", List.of(new OsvAffectedRange.OsvRangeEvent(null, "1.4.0", null)))),
+                List.of());
+        OsvVulnerabilityDetail nameOnlyVuln = new OsvVulnerabilityDetail(
+                "GHSA-name-only", List.of(), "Test advisory", Severity.HIGH, null,
+                List.of(nameOnlyPkg), List.of(), "https://osv.dev/vulnerability/GHSA-name-only");
+        assertThat(selector.select("com.example", "app", "1.0.0", List.of(nameOnlyVuln)).fixedVersion())
+                .isEqualTo("1.4.0");
     }
 
     private static OsvVulnerabilityDetail vulnWithFixes(String id, String purl, String... fixedVersions) {

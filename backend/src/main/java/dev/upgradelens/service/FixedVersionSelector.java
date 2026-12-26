@@ -123,7 +123,7 @@ public class FixedVersionSelector {
         boolean sawHigherPreRelease = false;
 
         for (OsvAffectedPackage pkg : vulnerability.affected()) {
-            if (!matchesMavenPurl(pkg, versionedPurl, unversionedPurl)) {
+            if (!matchesMavenPackage(pkg, groupId, artifactId, versionedPurl, unversionedPurl)) {
                 continue;
             }
             for (OsvAffectedRange range : pkg.ranges()) {
@@ -165,21 +165,24 @@ public class FixedVersionSelector {
         return new CandidateResult(lowestOverall, false);
     }
 
-    private static boolean matchesMavenPurl(
+    private static boolean matchesMavenPackage(
             OsvAffectedPackage pkg,
+            String groupId,
+            String artifactId,
             String versionedPurl,
             String unversionedPurl) {
         if (pkg == null) {
             return false;
         }
-        if (pkg.ecosystem() != null && !"Maven".equalsIgnoreCase(pkg.ecosystem())) {
-            return false;
-        }
         String purl = pkg.purl();
-        if (purl == null || purl.isBlank()) {
-            return false;
+        if (purl != null && !purl.isBlank()) {
+            if (pkg.ecosystem() != null && !"Maven".equalsIgnoreCase(pkg.ecosystem())) {
+                return false;
+            }
+            return versionedPurl.equals(purl) || unversionedPurl.equals(purl);
         }
-        return versionedPurl.equals(purl) || unversionedPurl.equals(purl);
+        return "Maven".equals(pkg.ecosystem())
+                && (groupId + ":" + artifactId).equals(pkg.name());
     }
 
     static boolean isPreRelease(String version) {
