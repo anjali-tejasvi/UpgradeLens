@@ -71,11 +71,17 @@ public class OsvClient {
     }
 
     public OsvBatchResult queryDependencies(List<ParsedDependency> dependencies) {
+        return queryDependencies(dependencies, clock.instant().plus(properties.overallDeadline()));
+    }
+
+    public OsvBatchResult queryDependencies(List<ParsedDependency> dependencies, Instant deadline) {
         if (dependencies == null || dependencies.isEmpty()) {
             return new OsvBatchResult(List.of(), false, List.of());
         }
 
-        Instant deadline = clock.instant().plus(properties.overallDeadline());
+        Instant effectiveDeadline = deadline != null
+                ? deadline
+                : clock.instant().plus(properties.overallDeadline());
         List<OsvDependencyResult> output = new ArrayList<>(dependencies.size());
         for (int i = 0; i < dependencies.size(); i++) {
             output.add(null);
@@ -117,7 +123,7 @@ public class OsvClient {
         }
 
         if (!pending.isEmpty()) {
-            BatchOutcome outcome = executePendingBatch(pending, output, deadline);
+            BatchOutcome outcome = executePendingBatch(pending, output, effectiveDeadline);
             if (outcome.partialData()) {
                 partialData = true;
             }

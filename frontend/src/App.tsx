@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AnalyzeApiError, analyzePom } from './api/analyze.ts';
+import { CopyMarkdownButton } from './components/CopyMarkdownButton.tsx';
 import { PomInput } from './components/PomInput.tsx';
 import { RiskTable } from './components/RiskTable.tsx';
 import { RoadmapView } from './components/RoadmapView.tsx';
@@ -109,9 +110,12 @@ function App() {
           ) : null}
 
           <section aria-labelledby="summary-heading">
-            <h2 id="summary-heading" className="section-title">
-              Summary
-            </h2>
+            <div className="results-toolbar">
+              <h2 id="summary-heading" className="section-title">
+                Summary
+              </h2>
+              <CopyMarkdownButton report={report} />
+            </div>
             <div className="summary-grid">
               <div className="summary-stat">
                 <span className="summary-stat-label">Dependencies</span>

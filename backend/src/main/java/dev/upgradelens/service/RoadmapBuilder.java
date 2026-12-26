@@ -23,7 +23,8 @@ public class RoadmapBuilder {
 
     static final int MAX_STEPS = 3;
     private static final int MAX_DEPENDENCY_WARNINGS = 5;
-    private static final Pattern MAJOR_PATTERN = Pattern.compile("^(?:1\\.)?(\\d+)(?:[._+-].*)?$");
+    private static final Pattern JAVA_MAJOR_PATTERN = Pattern.compile("^(?:1\\.)?(\\d+)(?:[._+-].*)?$");
+    private static final Pattern BOOT_MAJOR_PATTERN = Pattern.compile("^(\\d+)(?:[._+-].*)?$");
 
     public List<RoadmapStep> build(
             RuntimeComponent javaRuntime,
@@ -31,13 +32,13 @@ public class RoadmapBuilder {
             List<DependencyFinding> dependencies) {
         List<RoadmapStep> steps = new ArrayList<>();
 
-        Integer currentBootMajor = parseMajor(springBootRuntime != null ? springBootRuntime.currentVersion() : null);
+        Integer currentBootMajor = parseMajor(BOOT_MAJOR_PATTERN, springBootRuntime != null ? springBootRuntime.currentVersion() : null);
         String bootTarget = springBootRuntime != null ? springBootRuntime.latestVersion() : null;
-        Integer targetBootMajor = parseMajor(bootTarget);
+        Integer targetBootMajor = parseMajor(BOOT_MAJOR_PATTERN, bootTarget);
 
-        Integer currentJavaMajor = parseMajor(javaRuntime != null ? javaRuntime.currentVersion() : null);
+        Integer currentJavaMajor = parseMajor(JAVA_MAJOR_PATTERN, javaRuntime != null ? javaRuntime.currentVersion() : null);
         String javaTarget = javaRuntime != null ? javaRuntime.latestVersion() : null;
-        Integer targetJavaMajor = parseMajor(javaTarget);
+        Integer targetJavaMajor = parseMajor(JAVA_MAJOR_PATTERN, javaTarget);
 
         // 1. Java runtime step first if required by the Boot target or if Java itself is RED/ORANGE.
         if (currentJavaMajor != null && shouldUpgradeJava(javaRuntime, currentJavaMajor, targetJavaMajor, targetBootMajor)) {
@@ -68,33 +69,66 @@ public class RoadmapBuilder {
                     : RoadmapPriority.MEDIUM;
 
             if (targetBootMajor > currentBootMajor) {
-                int nextMajor = currentBootMajor + 1;
-                int stageNumber = 1;
-                String rollingFrom = bootFrom;
-
-                while (nextMajor < targetBootMajor && steps.size() < MAX_STEPS) {
-                    String intermediateVersion = nextMajor + ".x";
-                    steps.add(new RoadmapStep(
-                            steps.size() + 1,
-                            RoadmapPhase.FRAMEWORK,
-                            "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + intermediateVersion
-                                    + " (intermediate major step)",
-                            rollingFrom,
-                            intermediateVersion,
-                            bootPriority,
-                            true,
-                            bootMajorWarnings(nextMajor)));
-                    rollingFrom = intermediateVersion;
-                    nextMajor++;
-                    stageNumber++;
+                int remainingSlots = MAX_STEPS - steps.size();
+                if (remainingSlots <= 0) {
+                    return List.copyOf(steps);
                 }
 
-                if (steps.size() < MAX_STEPS) {
-                    String titlePrefix = stageNumber > 1 ? "Stage " + stageNumber + ": " : "";
+                if (targetBootMajor - currentBootMajor == 1) {
                     steps.add(new RoadmapStep(
                             steps.size() + 1,
                             RoadmapPhase.FRAMEWORK,
-                            titlePrefix + "Spring Boot " + rollingFrom + " -> " + bootTarget + " (supported GA target)",
+                            "Spring Boot " + bootFrom + " -> " + bootTarget + " (supported GA target)",
+                            bootFrom,
+                            bootTarget,
+                            bootPriority,
+                            false,
+                            bootMajorWarnings(targetBootMajor)));
+                } else if (remainingSlots >= 2) {
+                    int intermediateSlots = remainingSlots - 1;
+                    int finalIntermediateMajor = targetBootMajor - 1;
+                    int neededIntermediate = finalIntermediateMajor - currentBootMajor;
+
+                    int stageNumber = 1;
+                    String rollingFrom = bootFrom;
+
+                    if (neededIntermediate <= intermediateSlots) {
+                        for (int nextMajor = currentBootMajor + 1; nextMajor <= finalIntermediateMajor; nextMajor++) {
+                            String intermediateVersion = nextMajor + ".x";
+                            steps.add(new RoadmapStep(
+                                    steps.size() + 1,
+                                    RoadmapPhase.FRAMEWORK,
+                                    "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + intermediateVersion
+                                            + " (intermediate major step)",
+                                    rollingFrom,
+                                    intermediateVersion,
+                                    bootPriority,
+                                    true,
+                                    bootMajorWarnings(nextMajor)));
+                            rollingFrom = intermediateVersion;
+                            stageNumber++;
+                        }
+                    } else {
+                        // Reserve the last slot for the final GA target when step budget is constrained.
+                        String intermediateVersion = finalIntermediateMajor + ".x";
+                        steps.add(new RoadmapStep(
+                                steps.size() + 1,
+                                RoadmapPhase.FRAMEWORK,
+                                "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + intermediateVersion
+                                        + " (intermediate major step)",
+                                rollingFrom,
+                                intermediateVersion,
+                                bootPriority,
+                                true,
+                                bootMajorWarnings(finalIntermediateMajor)));
+                        rollingFrom = intermediateVersion;
+                        stageNumber++;
+                    }
+
+                    steps.add(new RoadmapStep(
+                            steps.size() + 1,
+                            RoadmapPhase.FRAMEWORK,
+                            "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + bootTarget + " (supported GA target)",
                             rollingFrom,
                             bootTarget,
                             bootPriority,
@@ -205,11 +239,11 @@ public class RoadmapBuilder {
         return List.of();
     }
 
-    private static Integer parseMajor(String version) {
+    private static Integer parseMajor(Pattern pattern, String version) {
         if (version == null || version.isBlank()) {
             return null;
         }
-        Matcher matcher = MAJOR_PATTERN.matcher(version.trim());
+        Matcher matcher = pattern.matcher(version.trim());
         if (!matcher.matches()) {
             return null;
         }

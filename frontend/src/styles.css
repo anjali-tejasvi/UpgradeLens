@@ -477,6 +477,49 @@ body {
   font-size: 0.95rem;
 }
 
+.results-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.results-toolbar .section-title {
+  margin-bottom: 0;
+}
+
+.copy-markdown-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.copy-markdown-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.copy-status {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #166534;
+}
+
+.copy-fallback {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.markdown-fallback-textarea {
+  min-height: 10rem;
+}
+
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.9em;

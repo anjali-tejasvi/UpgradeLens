@@ -183,7 +183,7 @@ public class AnalysisService {
                     .toList();
             return new OsvBatchResult(results, true, List.of(msg));
         }
-        return osvClient.queryDependencies(dependencies);
+        return osvClient.queryDependencies(dependencies, deadline);
     }
 
     private static boolean hasText(String value) {

@@ -88,6 +88,31 @@ class RoadmapBuilderTest {
         assertThat(steps.get(0).phase()).isEqualTo(RoadmapPhase.DEPENDENCY);
     }
 
+    @Test
+    void reservesFinalSlotForGaTargetWhenBoot1xUpgradesTo4xWithJavaStep() {
+        RuntimeComponent java8 = new RuntimeComponent(
+                "java", "8", "21", true, LocalDate.of(2025, 3, 31), "endoflife.date", RiskLevel.RED, null);
+        RuntimeComponent boot15 = new RuntimeComponent(
+                "spring-boot", "1.5.22", "4.1.2", true, LocalDate.of(2019, 8, 6), "endoflife.date", RiskLevel.RED, null);
+
+        List<RoadmapStep> steps = builder.build(java8, boot15, List.of());
+
+        assertThat(steps).hasSize(3);
+        assertThat(steps.get(0).phase()).isEqualTo(RoadmapPhase.RUNTIME);
+        assertThat(steps.get(0).fromVersion()).isEqualTo("8");
+        assertThat(steps.get(0).toVersion()).isEqualTo("21");
+
+        assertThat(steps.get(1).phase()).isEqualTo(RoadmapPhase.FRAMEWORK);
+        assertThat(steps.get(1).fromVersion()).isEqualTo("1.5.22");
+        assertThat(steps.get(1).toVersion()).isEqualTo("3.x");
+        assertThat(steps.get(1).isIntermediateStep()).isTrue();
+
+        assertThat(steps.get(2).phase()).isEqualTo(RoadmapPhase.FRAMEWORK);
+        assertThat(steps.get(2).fromVersion()).isEqualTo("3.x");
+        assertThat(steps.get(2).toVersion()).isEqualTo("4.1.2");
+        assertThat(steps.get(2).isIntermediateStep()).isFalse();
+    }
+
     private static DependencyFinding redDependency(String g, String a, String v, String fix) {
         return new DependencyFinding(
                 g, a, v, true, VersionSource.EXPLICIT, "compile", false,

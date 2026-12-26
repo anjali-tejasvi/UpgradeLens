@@ -99,7 +99,7 @@ class AnalyzeControllerTest {
                 List.of(),
                 "https://osv.dev/vulnerability/GHSA-jjjh-jjxp-wpff");
 
-        when(osvClient.queryDependencies(anyList())).thenReturn(new OsvBatchResult(
+        when(osvClient.queryDependencies(anyList(), org.mockito.ArgumentMatchers.any())).thenReturn(new OsvBatchResult(
                 List.of(
                         OsvDependencyResult.clean("org.springframework.boot", "spring-boot-starter-web", "2.7.14"),
                         OsvDependencyResult.found("com.fasterxml.jackson.core", "jackson-databind", "2.13.3",
@@ -141,7 +141,7 @@ class AnalyzeControllerTest {
         when(endOfLifeClient.lookup(EolProduct.SPRING_BOOT, "2.7.14")).thenReturn(new EolLookupResult(
                 EolProduct.SPRING_BOOT, "2.7.14", EolLookupStatus.FOUND, "2.7", "2.7.18", "4.1.2",
                 true, LocalDate.of(2023, 6, 30), false, null));
-        when(osvClient.queryDependencies(anyList())).thenReturn(new OsvBatchResult(
+        when(osvClient.queryDependencies(anyList(), org.mockito.ArgumentMatchers.any())).thenReturn(new OsvBatchResult(
                 List.of(
                         OsvDependencyResult.clean("org.springframework.boot", "spring-boot-starter-web", "2.7.14"),
                         OsvDependencyResult.clean("com.fasterxml.jackson.core", "jackson-databind", "2.13.3")),
@@ -220,7 +220,7 @@ class AnalyzeControllerTest {
                 .thenReturn(EolLookupResult.unavailable(EolProduct.JAVA, "11", "down"));
         when(endOfLifeClient.lookup(EolProduct.SPRING_BOOT, "2.7.14"))
                 .thenReturn(EolLookupResult.unavailable(EolProduct.SPRING_BOOT, "2.7.14", "down"));
-        when(osvClient.queryDependencies(anyList())).thenReturn(new OsvBatchResult(
+        when(osvClient.queryDependencies(anyList(), org.mockito.ArgumentMatchers.any())).thenReturn(new OsvBatchResult(
                 List.of(OsvDependencyResult.unavailable("com.example", "a", "1.0.0", "down")),
                 true,
                 List.of("down")));
