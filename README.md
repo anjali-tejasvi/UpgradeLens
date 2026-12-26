@@ -2,7 +2,7 @@
 
 Stateless Maven `pom.xml` upgrade analyzer built with Spring Boot 3.x (`backend/`) and React + TypeScript + Vite (`frontend/`). See [SPEC.md](SPEC.md) for the full v1 specification.
 
-> **Status:** PR 1 scaffolding only (`GET /api/v1/health`, 600 KB request body-size limit filter, placeholder frontend with `/api` dev proxy, and sample `pom.xml`). Analysis endpoints, external API clients, and UI features will be added in subsequent PRs.
+> **Status:** PR 3 complete (`GET /api/v1/health`, 600 KB request body-size limit filter, XXE-hardened `HardenedXmlParser` & `PomExtractor`, cached `EndOfLifeClient` for `endoflife.date` v1, placeholder frontend with `/api` dev proxy, and sample `pom.xml`). OSV lookup, risk evaluation, roadmap builder, `POST /api/v1/analyze`, and full UI features will be added in subsequent PRs.
 
 ## Prerequisites
 
@@ -24,9 +24,17 @@ UpgradeLens/
 │       ├── main/java/dev/upgradelens/
 │       │   ├── UpgradeLensApplication.java
 │       │   ├── api/HealthController.java
-│       │   └── config/RequestBodySizeLimitFilter.java
+│       │   ├── client/          # EndOfLifeClient, EndOfLifeResponseParser, DateOrBoolean, EolProduct, EolRelease, EolLookupResult, EolLookupStatus
+│       │   ├── config/          # EndOfLifeConfig, EndOfLifeProperties, RequestBodySizeLimitFilter
+│       │   ├── model/           # VersionSource
+│       │   └── parser/          # HardenedXmlParser, PomExtractor, PropertyResolver, ParsedPom, ParsedDependency, exceptions
 │       ├── main/resources/application.properties
-│       └── test/java/dev/upgradelens/api/HealthControllerTest.java
+│       └── test/
+│           ├── java/dev/upgradelens/
+│           │   ├── api/HealthControllerTest.java
+│           │   ├── client/EndOfLifeClientTest.java
+│           │   └── parser/      # HardenedXmlParserTest, PomExtractorTest
+│           └── resources/fixtures/endoflife/
 └── frontend/
     ├── index.html
     ├── package.json
