@@ -86,6 +86,7 @@ async function tryParseProblemDetail(
 }
 
 function defaultCodeForStatus(status: number): string {
+  if (status === 404) return 'ENDPOINT_NOT_FOUND';
   if (status === 413) return 'PAYLOAD_TOO_LARGE';
   if (status === 502) return 'UPSTREAM_UNAVAILABLE';
   if (status >= 500) return 'INTERNAL_ERROR';
