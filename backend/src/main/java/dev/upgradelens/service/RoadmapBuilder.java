@@ -78,7 +78,7 @@ public class RoadmapBuilder {
                     steps.add(new RoadmapStep(
                             steps.size() + 1,
                             RoadmapPhase.FRAMEWORK,
-                            "Spring Boot " + bootFrom + " -> " + bootTarget + " (supported GA target)",
+                            "Spring Boot " + bootFrom + " -> " + bootTarget + " (major upgrade to supported GA target)",
                             bootFrom,
                             bootTarget,
                             bootPriority,
@@ -99,7 +99,7 @@ public class RoadmapBuilder {
                                     steps.size() + 1,
                                     RoadmapPhase.FRAMEWORK,
                                     "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + intermediateVersion
-                                            + " (intermediate major step)",
+                                            + " (intermediate major upgrade)",
                                     rollingFrom,
                                     intermediateVersion,
                                     bootPriority,
@@ -115,7 +115,7 @@ public class RoadmapBuilder {
                                 steps.size() + 1,
                                 RoadmapPhase.FRAMEWORK,
                                 "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + intermediateVersion
-                                        + " (intermediate major step)",
+                                        + " (intermediate major upgrade)",
                                 rollingFrom,
                                 intermediateVersion,
                                 bootPriority,
@@ -128,7 +128,8 @@ public class RoadmapBuilder {
                     steps.add(new RoadmapStep(
                             steps.size() + 1,
                             RoadmapPhase.FRAMEWORK,
-                            "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + bootTarget + " (supported GA target)",
+                            "Stage " + stageNumber + ": Spring Boot " + rollingFrom + " -> " + bootTarget
+                                    + " (major upgrade to supported GA target)",
                             rollingFrom,
                             bootTarget,
                             bootPriority,
@@ -138,15 +139,16 @@ public class RoadmapBuilder {
             } else if (targetBootMajor.equals(currentBootMajor)
                     && new ComparableVersion(bootFrom).compareTo(new ComparableVersion(bootTarget)) < 0
                     && steps.size() < MAX_STEPS) {
+                String upgradeType = classifyBootUpgrade(bootFrom, bootTarget);
                 steps.add(new RoadmapStep(
                         steps.size() + 1,
                         RoadmapPhase.FRAMEWORK,
-                        "Upgrade Spring Boot " + bootFrom + " -> " + bootTarget + " (latest supported patch)",
+                        "Upgrade Spring Boot " + bootFrom + " -> " + bootTarget + " (" + upgradeType + ")",
                         bootFrom,
                         bootTarget,
                         bootPriority,
                         false,
-                        List.of("Verify release notes and test suite compatibility for patch upgrade.")));
+                        List.of("Verify release notes and test suite compatibility for " + upgradeType + ".")));
             }
         }
 
@@ -239,6 +241,42 @@ public class RoadmapBuilder {
         return List.of();
     }
 
+    static String classifyBootUpgrade(String fromVersion, String toVersion) {
+        VersionParts from = parseVersionParts(fromVersion);
+        VersionParts to = parseVersionParts(toVersion);
+        if (from != null && to != null) {
+            if (to.major() > from.major()) {
+                return "major upgrade";
+            }
+            if (to.major() == from.major() && to.minor() > from.minor()) {
+                return "minor upgrade";
+            }
+            if (to.major() == from.major() && to.minor() == from.minor() && to.patch() > from.patch()) {
+                return "patch upgrade";
+            }
+        }
+        return "patch upgrade";
+    }
+
+    private static VersionParts parseVersionParts(String version) {
+        if (version == null || version.isBlank()) {
+            return null;
+        }
+        Matcher matcher = Pattern.compile("^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:[._+-].*)?$")
+                .matcher(version.trim());
+        if (!matcher.matches()) {
+            return null;
+        }
+        try {
+            int major = Integer.parseInt(matcher.group(1));
+            int minor = matcher.group(2) != null ? Integer.parseInt(matcher.group(2)) : 0;
+            int patch = matcher.group(3) != null ? Integer.parseInt(matcher.group(3)) : 0;
+            return new VersionParts(major, minor, patch);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private static Integer parseMajor(Pattern pattern, String version) {
         if (version == null || version.isBlank()) {
             return null;
@@ -252,5 +290,8 @@ public class RoadmapBuilder {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private record VersionParts(int major, int minor, int patch) {
     }
 }

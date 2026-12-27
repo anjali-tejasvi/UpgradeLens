@@ -20,7 +20,7 @@ export function RuntimeCards({ runtime }: RuntimeCardsProps) {
       </div>
       <div className="runtime-grid">
         <RuntimeCard
-          title="Java"
+          title="Java (Eclipse Temurin)"
           icon={<LuTerminal size={17} aria-hidden="true" />}
           component={runtime.java}
         />

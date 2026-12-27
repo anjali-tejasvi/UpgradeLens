@@ -4,7 +4,7 @@ package dev.upgradelens.client;
  * The two runtime products supported by UpgradeLens in v1.
  */
 public enum EolProduct {
-    JAVA("java"),
+    JAVA("eclipse-temurin"),
     SPRING_BOOT("spring-boot");
 
     private final String id;

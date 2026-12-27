@@ -3,6 +3,7 @@ package dev.upgradelens.service;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +25,7 @@ public class FixedVersionSelector {
             "(?:^|[._-])(?:(?:alpha|beta|milestone|rc|cr|snapshot|ea|preview|pre|dev)\\d*(?:[._-].*)?|(?:a|b|m)\\d+(?:[._-].*)?)$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern MAJOR_VERSION_PATTERN = Pattern.compile("^(\\d+)(?:[._+-].*)?$");
+    private static final Pattern FLAVOUR_SUFFIX_PATTERN = Pattern.compile("^\\d+(?:\\.\\d+)*-([A-Za-z][A-Za-z0-9_-]*)$");
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile(".*\\s+.*");
 
     /**
@@ -150,8 +152,19 @@ public class FixedVersionSelector {
             return new CandidateResult(null, sawHigherPreRelease);
         }
 
+        List<String> candidatePool = higherStable;
+        String currentFlavour = extractFlavour(currentVersion);
+        if (currentFlavour != null) {
+            List<String> sameFlavour = higherStable.stream()
+                    .filter(v -> currentFlavour.equals(extractFlavour(v)))
+                    .toList();
+            if (!sameFlavour.isEmpty()) {
+                candidatePool = sameFlavour;
+            }
+        }
+
         if (currentMajor != null) {
-            Optional<String> sameMajor = higherStable.stream()
+            Optional<String> sameMajor = candidatePool.stream()
                     .filter(v -> currentMajor.equals(extractMajor(v)))
                     .min(Comparator.comparing(ComparableVersion::new));
             if (sameMajor.isPresent()) {
@@ -159,7 +172,7 @@ public class FixedVersionSelector {
             }
         }
 
-        String lowestOverall = higherStable.stream()
+        String lowestOverall = candidatePool.stream()
                 .min(Comparator.comparing(ComparableVersion::new))
                 .orElse(null);
         return new CandidateResult(lowestOverall, false);
@@ -192,6 +205,14 @@ public class FixedVersionSelector {
     private static String extractMajor(String version) {
         Matcher matcher = MAJOR_VERSION_PATTERN.matcher(version.trim());
         return matcher.matches() ? matcher.group(1) : null;
+    }
+
+    static String extractFlavour(String version) {
+        if (version == null || version.isBlank()) {
+            return null;
+        }
+        Matcher matcher = FLAVOUR_SUFFIX_PATTERN.matcher(version.trim());
+        return matcher.matches() ? matcher.group(1).toLowerCase(Locale.ROOT) : null;
     }
 
     private static boolean isConcreteVersion(String version) {

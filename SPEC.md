@@ -7,7 +7,7 @@ UpgradeLens is a stateless weekend MVP web app. Users paste a Maven `pom.xml` an
 **Stack:** React + TypeScript + Vite (`frontend/`), Spring Boot 3.x + Java 17+ (`backend/`), no database, no login.
 
 **External APIs (free, no key):**
-- `endoflife.date` v1: `GET https://endoflife.date/api/v1/products/{product}` — **Java and Spring Boot only** in v1 (follows `301`; 404 body is HTML; 6h in-memory cache).
+- `endoflife.date` v1: `GET https://endoflife.date/api/v1/products/{product}` — **Java (`eclipse-temurin`, not a generic `"java"` product) and Spring Boot (`spring-boot`) only** in v1 (follows `301`; 404 body is HTML; 6h in-memory cache).
 - `OSV.dev`: `POST https://api.osv.dev/v1/querybatch` + `GET https://api.osv.dev/v1/vulns/{id}` — known vulnerabilities for Maven dependencies.
 
 ---
@@ -42,7 +42,7 @@ Returns `200 OK` with `{ "status": "ok" }`.
   "warnings": [],
   "runtime": {
     "java": {
-      "product": "java",
+      "product": "eclipse-temurin",
       "currentVersion": "11",
       "latestVersion": "25",
       "isEol": true,
@@ -211,7 +211,8 @@ Java records in `backend` mirrored as TypeScript interfaces in `frontend/src/typ
 ### `fixedVersion` Selection (Never a Downgrade)
 - Match Maven packages in OSV `affected[]` using either the exact versioned purl (`pkg:maven/{groupId}/{artifactId}@{version}`), the unversioned purl (`pkg:maven/{groupId}/{artifactId}`), or exact `ecosystem: "Maven"` plus `name: "{groupId}:{artifactId}"` when no `purl` is present (never match a different artifact or a different `@version`).
 - Extract candidate fixed versions and keep only **stable** versions strictly greater than `currentVersion` using Maven version comparison (`ComparableVersion`).
-- **Per CVE:** prefer lowest valid fix in the **same major line**; else lowest higher valid fix.
+- **Flavour preference:** When `currentVersion` has a flavour suffix (e.g., `-jre` or `-android`), prefer higher stable candidates with the same suffix. If no same-flavour candidate exists, fall back to all higher stable candidates instead of returning nothing.
+- **Per CVE:** within the chosen candidate pool, prefer lowest valid fix in the **same major line**; else lowest higher valid fix.
 - **Across multiple CVEs on one dependency:** take the **maximum** of the per-CVE chosen fixes. If **any** CVE lacks a valid higher stable fix, set dependency `fixedVersion: null` with a `fixNote` explaining at least one advisory has no higher stable fix.
 
 ---
@@ -225,10 +226,11 @@ Java records in `backend` mirrored as TypeScript interfaces in `frontend/src/typ
 | `GREEN` | Version resolved, not EOL (and >6 months runway), and no `CRITICAL`/`HIGH` CVEs |
 | `UNKNOWN` | `UNRESOLVED` version, invalid coordinates, **OR** failed/truncated lookup with no `RED`/`ORANGE` signal |
 
-**Note:** In v1, EOL status applies to **Java and Spring Boot runtime components only**; dependency risk is driven by OSV vulnerabilities (plus `UNRESOLVED`/lookup failures).
+**Note:** In v1, EOL status applies to **Java (`eclipse-temurin`) and Spring Boot (`spring-boot`) runtime components only**; dependency risk is driven by OSV vulnerabilities (plus `UNRESOLVED`/lookup failures).
 
 **Roadmap (maximum 3 steps, never one direct jump across majors):**
 - Target **latest supported GA Spring Boot line with longest remaining OSS runway** (latest patch). **Never** recommend an EOL version as the final target.
+- Label Spring Boot upgrade steps by comparing major, minor, and patch version parts: same major and minor with higher patch → **patch upgrade**; same major with higher minor → **minor upgrade**; higher major → **major upgrade**.
 - Stage major crossings step by step (e.g., `2.7 → 3.x → 4.x`):
   1. Java upgrade first if required by the next Boot major (e.g., `11 → 21`).
   2. Intermediate Boot major step (`isIntermediateStep: true`, e.g., `2.7.14 → 3.5.x` with `javax.*` → `jakarta.*` and Spring Security lambda DSL warnings).
@@ -287,11 +289,24 @@ UpgradeLens/
 
 ---
 
-## 10. Deferred to v2
+## 10. Phase 2 Plan (Priority Order)
 
-- Maven Central `maven-metadata.xml` lookup and **major-version-behind** detection.
-- Curated `endoflife.date` library mappings (`spring-framework`, `spring-security`, `tomcat`, `log4j`, `hibernate`).
-- CVSS v3.x/v4.0 vector parsing and numeric `cvssScore`.
-- Full OSV `querybatch` pagination (`next_page_token` looping).
-- Multiple sample POMs, frontend filter/sort controls, expandable CVE detail drawers.
-- Maven `<profiles>`, `<build><plugins>`, multi-module/remote parent POM resolution, Gradle support.
+1. **PR 8 — Live-testing quick wins (done):** Java EOL lookup via `eclipse-temurin` on `endoflife.date`, `FixedVersionSelector` flavour suffix matching (e.g., `-jre` vs `-android`) with fallback, and accurate patch/minor/major Spring Boot roadmap wording.
+2. **Maven Central latest-version lookup:** Query Maven Central `maven-metadata.xml` to determine latest stable versions for resolved dependencies.
+3. **External BOM resolution:** Resolve versions managed by imported BOMs (such as `spring-cloud-dependencies`) rather than leaving them `UNRESOLVED`.
+4. **Versions-behind API fields:** Expose latest version and major/minor/patch versions-behind metadata on dependency findings.
+5. **Frontend UX enhancements:** Dependency filter, search, and sorting controls, `pom.xml` file upload, multiple sample POMs, and inline acronym tooltips.
+6. **Real CVSS score & OSV pagination:** Parse CVSS v3.x/v4.0 vectors into numeric `cvssScore` and loop through OSV `querybatch` `next_page_token` pages.
+7. **Library-level EOL:** Curated `endoflife.date` mappings for major Java libraries (`spring-framework`, `spring-security`, `tomcat`, `log4j`, `hibernate`).
+
+## 11. Phase 3 / Later
+
+- Gradle build file support (`build.gradle` / `build.gradle.kts`).
+- Multi-module and remote parent POM resolution.
+- Maven `<profiles>` and `<build><plugins>` analysis.
+- Transitive-dependency resolution.
+- User accounts and saved analysis history.
+
+## 12. Deployment (Separate Later Item)
+
+- Production hosting / containerization and public deployment remain deferred as a separate item after Phase 2 feature work.

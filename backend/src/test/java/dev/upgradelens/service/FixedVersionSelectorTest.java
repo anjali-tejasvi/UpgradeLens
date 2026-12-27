@@ -131,6 +131,43 @@ class FixedVersionSelectorTest {
                 .isEqualTo("1.4.0");
     }
 
+    @Test
+    void prefersSameFlavourSuffixOverDifferentFlavourAndFallsBackWhenUnavailable() {
+        // 31.1-jre prefers -jre over -android even when -android sorts lower or shares major.
+        OsvVulnerabilityDetail mixedFlavours = vulnWithFixes(
+                "GHSA-guava-1",
+                "pkg:maven/com.google.guava/guava",
+                "32.0.0-android", "32.0.0-jre", "31.1.1-android");
+        assertThat(selector.select("com.google.guava", "guava", "31.1-jre", List.of(mixedFlavours)).fixedVersion())
+                .isEqualTo("32.0.0-jre");
+
+        // Within same-flavour candidates, still prefers same major line.
+        OsvVulnerabilityDetail sameMajorAndHigher = vulnWithFixes(
+                "GHSA-guava-2",
+                "pkg:maven/com.google.guava/guava",
+                "33.7.2-android", "33.7.2-jre", "31.2-jre");
+        assertThat(selector.select("com.google.guava", "guava", "31.1-jre", List.of(sameMajorAndHigher)).fixedVersion())
+                .isEqualTo("31.2-jre");
+
+        // Falls back to existing behaviour when no same-flavour candidate exists.
+        OsvVulnerabilityDetail androidOnly = vulnWithFixes(
+                "GHSA-guava-3",
+                "pkg:maven/com.google.guava/guava",
+                "33.7.2-android");
+        assertThat(selector.select("com.google.guava", "guava", "31.1-jre", List.of(androidOnly)).fixedVersion())
+                .isEqualTo("33.7.2-android");
+
+        // Still never downgrades or selects the same version even when flavour matches.
+        OsvVulnerabilityDetail downgradeSameFlavour = vulnWithFixes(
+                "GHSA-guava-4",
+                "pkg:maven/com.google.guava/guava",
+                "31.0-jre", "31.1-jre");
+        FixedVersionSelector.FixSelection noFix =
+                selector.select("com.google.guava", "guava", "31.1-jre", List.of(downgradeSameFlavour));
+        assertThat(noFix.fixedVersion()).isNull();
+        assertThat(noFix.fixNote()).contains("no higher stable fix");
+    }
+
     private static OsvVulnerabilityDetail vulnWithFixes(String id, String purl, String... fixedVersions) {
         List<OsvAffectedRange.OsvRangeEvent> events = java.util.Arrays.stream(fixedVersions)
                 .map(v -> new OsvAffectedRange.OsvRangeEvent(null, v, null))

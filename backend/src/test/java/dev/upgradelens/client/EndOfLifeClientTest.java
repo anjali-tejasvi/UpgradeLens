@@ -39,7 +39,7 @@ class EndOfLifeClientTest {
     @Test
     void matchesKnownSpringBootCycleWithDateEolAndSelectsLongestRunwayGaTarget() throws IOException {
         Fixture fixture = createClient(new EndOfLifeProperties(
-                BASE_URL, Duration.ofHours(6), Duration.ofSeconds(4), Duration.ofSeconds(4), "java", "spring-boot"));
+                BASE_URL, Duration.ofHours(6), Duration.ofSeconds(4), Duration.ofSeconds(4), "eclipse-temurin", "spring-boot"));
         fixture.server.expect(ExpectedCount.once(), requestTo(BASE_URL + "/products/spring-boot"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(loadFixture("spring-boot-v1.json"), MediaType.APPLICATION_JSON));
@@ -77,16 +77,30 @@ class EndOfLifeClientTest {
     }
 
     @Test
-    void normalizesNumericCycleAndMatchesJavaMajorVersions() throws IOException {
+    void normalizesNumericCycleAndMatchesJavaMajorVersionsViaEclipseTemurin() throws IOException {
         Fixture fixture = createClient(EndOfLifeProperties.defaults());
-        fixture.server.expect(ExpectedCount.once(), requestTo(BASE_URL + "/products/java"))
+        fixture.server.expect(ExpectedCount.once(), requestTo(BASE_URL + "/products/eclipse-temurin"))
                 .andRespond(withSuccess(loadFixture("java-v1-traps.json"), MediaType.APPLICATION_JSON));
 
-        EolLookupResult java17 = fixture.client.lookup(EolProduct.JAVA, "17");
-        EolLookupResult java21 = fixture.client.lookup(EolProduct.JAVA, "21.0.5+1");
+        EolLookupResult java8 = fixture.client.lookup(EolProduct.JAVA, "1.8");
         EolLookupResult java11 = fixture.client.lookup(EolProduct.JAVA, "11");
+        EolLookupResult java17 = fixture.client.lookup(EolProduct.JAVA, "17");
+        EolLookupResult java17Patch = fixture.client.lookup(EolProduct.JAVA, "17.0.14");
+        EolLookupResult java21 = fixture.client.lookup(EolProduct.JAVA, "21.0.5+1");
 
-        // Second and third lookups reuse the in-memory cache (server expects ExpectedCount.once()).
+        // Subsequent lookups reuse the in-memory cache (server expects ExpectedCount.once()).
+        assertThat(EolProduct.JAVA.id()).isEqualTo("eclipse-temurin");
+
+        assertThat(java8.status()).isEqualTo(EolLookupStatus.FOUND);
+        assertThat(java8.matchedCycle()).isEqualTo("8");
+        assertThat(java8.isEol()).isTrue();
+        assertThat(java8.eolDate()).isEqualTo(LocalDate.of(2026, 11, 30));
+
+        assertThat(java11.status()).isEqualTo(EolLookupStatus.FOUND);
+        assertThat(java11.matchedCycle()).isEqualTo("11");
+        assertThat(java11.isEol()).isTrue();
+        assertThat(java11.eolDate()).isEqualTo(LocalDate.of(2023, 9, 30));
+
         assertThat(java17.status()).isEqualTo(EolLookupStatus.FOUND);
         assertThat(java17.matchedCycle()).isEqualTo("17");
         assertThat(java17.isEol()).isFalse();
@@ -94,17 +108,15 @@ class EndOfLifeClientTest {
         assertThat(java17.isLts()).isTrue();
         assertThat(java17.latestSupportedTarget()).isEqualTo("25.0.5");
 
+        assertThat(java17Patch.status()).isEqualTo(EolLookupStatus.FOUND);
+        assertThat(java17Patch.matchedCycle()).isEqualTo("17");
+
         assertThat(java21.status()).isEqualTo(EolLookupStatus.FOUND);
         assertThat(java21.matchedCycle()).isEqualTo("21");
         assertThat(java21.isEol()).isFalse();
         assertThat(java21.eolDate()).isNull();
         assertThat(java21.isLts()).isTrue();
         assertThat(java21.latestVersion()).isEqualTo("21.0.5");
-
-        assertThat(java11.status()).isEqualTo(EolLookupStatus.FOUND);
-        assertThat(java11.matchedCycle()).isEqualTo("11");
-        assertThat(java11.isEol()).isTrue();
-        assertThat(java11.eolDate()).isEqualTo(LocalDate.of(2023, 9, 30));
         fixture.server.verify();
     }
 
@@ -128,7 +140,7 @@ class EndOfLifeClientTest {
     @Test
     void returnsUnavailableOn404HtmlBody() {
         Fixture fixture = createClient(EndOfLifeProperties.defaults());
-        fixture.server.expect(ExpectedCount.once(), requestTo(BASE_URL + "/products/java"))
+        fixture.server.expect(ExpectedCount.once(), requestTo(BASE_URL + "/products/eclipse-temurin"))
                 .andRespond(withResourceNotFound()
                         .contentType(MediaType.TEXT_HTML)
                         .body("<html><title>Page not Found | endoflife.date</title></html>"));
@@ -193,7 +205,7 @@ class EndOfLifeClientTest {
         EndOfLifeResponseParser parser = new EndOfLifeResponseParser(objectMapper);
         List<EolRelease> releases = parser.parseProductReleases(loadFixture("java-v1-traps.json"));
 
-        assertThat(releases).hasSize(4);
+        assertThat(releases).hasSize(5);
         assertThat(DateOrBoolean.parse("2029-01-31").isDate()).isTrue();
         assertThat(DateOrBoolean.parse("false").isBoolean()).isTrue();
         assertThat(DateOrBoolean.parse("false").flag()).isFalse();

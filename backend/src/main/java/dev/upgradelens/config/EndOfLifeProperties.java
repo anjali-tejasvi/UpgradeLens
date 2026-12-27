@@ -20,7 +20,7 @@ public record EndOfLifeProperties(
     public static final Duration DEFAULT_CACHE_TTL = Duration.ofHours(6);
     public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(4);
     public static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(4);
-    public static final String DEFAULT_JAVA_PRODUCT = "java";
+    public static final String DEFAULT_JAVA_PRODUCT = "eclipse-temurin";
     public static final String DEFAULT_SPRING_BOOT_PRODUCT = "spring-boot";
 
     public EndOfLifeProperties {

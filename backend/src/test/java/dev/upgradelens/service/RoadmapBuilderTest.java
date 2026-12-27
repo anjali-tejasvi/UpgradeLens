@@ -21,7 +21,7 @@ class RoadmapBuilderTest {
     @Test
     void stagesBoot27Through3xTo4xWithJavaFirstAndMax3Steps() {
         RuntimeComponent java11 = new RuntimeComponent(
-                "java", "11", "21", true, LocalDate.of(2026, 9, 30), "endoflife.date", RiskLevel.RED, null);
+                "eclipse-temurin", "11", "21", true, LocalDate.of(2026, 9, 30), "endoflife.date", RiskLevel.RED, null);
         RuntimeComponent boot27 = new RuntimeComponent(
                 "spring-boot", "2.7.14", "4.1.2", true, LocalDate.of(2023, 6, 30), "endoflife.date", RiskLevel.RED, null);
         DependencyFinding redDep = redDependency("org.apache.logging.log4j", "log4j-core", "2.14.1", "2.17.1");
@@ -37,6 +37,7 @@ class RoadmapBuilderTest {
 
         assertThat(steps.get(1).order()).isEqualTo(2);
         assertThat(steps.get(1).phase()).isEqualTo(RoadmapPhase.FRAMEWORK);
+        assertThat(steps.get(1).title()).contains("major upgrade");
         assertThat(steps.get(1).fromVersion()).isEqualTo("2.7.14");
         assertThat(steps.get(1).toVersion()).isEqualTo("3.x");
         assertThat(steps.get(1).isIntermediateStep()).isTrue();
@@ -45,6 +46,7 @@ class RoadmapBuilderTest {
 
         assertThat(steps.get(2).order()).isEqualTo(3);
         assertThat(steps.get(2).phase()).isEqualTo(RoadmapPhase.FRAMEWORK);
+        assertThat(steps.get(2).title()).contains("major upgrade");
         assertThat(steps.get(2).fromVersion()).isEqualTo("3.x");
         assertThat(steps.get(2).toVersion()).isEqualTo("4.1.2");
         assertThat(steps.get(2).isIntermediateStep()).isFalse();
@@ -54,7 +56,7 @@ class RoadmapBuilderTest {
     @Test
     void addsDependencyStepWhenFewerThanThreeStepsUsed() {
         RuntimeComponent java21 = new RuntimeComponent(
-                "java", "21", "25", false, LocalDate.of(2031, 9, 30), "endoflife.date", RiskLevel.GREEN, null);
+                "eclipse-temurin", "21", "25", false, LocalDate.of(2031, 9, 30), "endoflife.date", RiskLevel.GREEN, null);
         RuntimeComponent boot32 = new RuntimeComponent(
                 "spring-boot", "3.2.5", "4.1.2", true, LocalDate.of(2024, 12, 31), "endoflife.date", RiskLevel.RED, null);
         DependencyFinding orangeDep = new DependencyFinding(
@@ -65,6 +67,7 @@ class RoadmapBuilderTest {
 
         assertThat(steps).hasSize(2);
         assertThat(steps.get(0).phase()).isEqualTo(RoadmapPhase.FRAMEWORK);
+        assertThat(steps.get(0).title()).contains("major upgrade");
         assertThat(steps.get(0).fromVersion()).isEqualTo("3.2.5");
         assertThat(steps.get(0).toVersion()).isEqualTo("4.1.2");
         assertThat(steps.get(0).isIntermediateStep()).isFalse();
@@ -77,7 +80,7 @@ class RoadmapBuilderTest {
     @Test
     void doesNotInventTargetsWhenEolDataIsUnavailable() {
         RuntimeComponent java11 = new RuntimeComponent(
-                "java", "11", null, null, null, "endoflife.date", RiskLevel.UNKNOWN, "404");
+                "eclipse-temurin", "11", null, null, null, "endoflife.date", RiskLevel.UNKNOWN, "404");
         RuntimeComponent boot27 = new RuntimeComponent(
                 "spring-boot", "2.7.14", null, null, null, "endoflife.date", RiskLevel.UNKNOWN, "unavailable");
         DependencyFinding redDep = redDependency("org.example", "vuln", "1.0.0", "1.1.0");
@@ -91,7 +94,7 @@ class RoadmapBuilderTest {
     @Test
     void reservesFinalSlotForGaTargetWhenBoot1xUpgradesTo4xWithJavaStep() {
         RuntimeComponent java8 = new RuntimeComponent(
-                "java", "8", "21", true, LocalDate.of(2025, 3, 31), "endoflife.date", RiskLevel.RED, null);
+                "eclipse-temurin", "8", "21", true, LocalDate.of(2025, 3, 31), "endoflife.date", RiskLevel.RED, null);
         RuntimeComponent boot15 = new RuntimeComponent(
                 "spring-boot", "1.5.22", "4.1.2", true, LocalDate.of(2019, 8, 6), "endoflife.date", RiskLevel.RED, null);
 
@@ -111,6 +114,35 @@ class RoadmapBuilderTest {
         assertThat(steps.get(2).fromVersion()).isEqualTo("3.x");
         assertThat(steps.get(2).toVersion()).isEqualTo("4.1.2");
         assertThat(steps.get(2).isIntermediateStep()).isFalse();
+    }
+
+    @Test
+    void labelsSpringBootPatchMinorAndMajorUpgradesAccurately() {
+        RuntimeComponent java21 = new RuntimeComponent(
+                "eclipse-temurin", "21", "25", false, LocalDate.of(2031, 9, 30), "endoflife.date", RiskLevel.GREEN, null);
+
+        // Same major and minor, higher patch -> "patch upgrade"
+        RuntimeComponent bootPatch = new RuntimeComponent(
+                "spring-boot", "4.1.1", "4.1.4", false, LocalDate.of(2027, 7, 31), "endoflife.date", RiskLevel.GREEN, null);
+        List<RoadmapStep> patchSteps = builder.build(java21, bootPatch, List.of());
+        assertThat(patchSteps).hasSize(1);
+        assertThat(patchSteps.get(0).title()).contains("patch upgrade");
+        assertThat(patchSteps.get(0).warnings()).anySatisfy(w -> assertThat(w).contains("patch upgrade"));
+
+        // Same major, higher minor -> "minor upgrade"
+        RuntimeComponent bootMinor = new RuntimeComponent(
+                "spring-boot", "4.1.1", "4.2.1", false, LocalDate.of(2027, 7, 31), "endoflife.date", RiskLevel.GREEN, null);
+        List<RoadmapStep> minorSteps = builder.build(java21, bootMinor, List.of());
+        assertThat(minorSteps).hasSize(1);
+        assertThat(minorSteps.get(0).title()).contains("minor upgrade");
+        assertThat(minorSteps.get(0).warnings()).anySatisfy(w -> assertThat(w).contains("minor upgrade"));
+
+        // Higher major -> "major upgrade"
+        RuntimeComponent bootMajor = new RuntimeComponent(
+                "spring-boot", "3.5.0", "4.2.1", false, LocalDate.of(2026, 6, 30), "endoflife.date", RiskLevel.ORANGE, null);
+        List<RoadmapStep> majorSteps = builder.build(java21, bootMajor, List.of());
+        assertThat(majorSteps).hasSize(1);
+        assertThat(majorSteps.get(0).title()).contains("major upgrade");
     }
 
     private static DependencyFinding redDependency(String g, String a, String v, String fix) {

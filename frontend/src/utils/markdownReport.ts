@@ -72,7 +72,7 @@ export function buildMarkdownReport(report: AnalysisReport): string {
     '| Component | Version | Latest | EOL Status | EOL Date | Risk | Notes |',
   );
   lines.push('| --- | --- | --- | --- | --- | --- | --- |');
-  lines.push(formatRuntimeRow('Java', report.runtime.java));
+  lines.push(formatRuntimeRow('Java (Eclipse Temurin)', report.runtime.java));
   lines.push(formatRuntimeRow('Spring Boot', report.runtime.springBoot));
 
   lines.push('');
