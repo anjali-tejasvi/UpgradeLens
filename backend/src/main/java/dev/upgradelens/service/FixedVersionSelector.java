@@ -198,7 +198,7 @@ public class FixedVersionSelector {
                 && (groupId + ":" + artifactId).equals(pkg.name());
     }
 
-    static boolean isPreRelease(String version) {
+    public static boolean isPreRelease(String version) {
         return version != null && PRE_RELEASE_PATTERN.matcher(version.trim()).find();
     }
 
@@ -215,7 +215,7 @@ public class FixedVersionSelector {
         return matcher.matches() ? matcher.group(1).toLowerCase(Locale.ROOT) : null;
     }
 
-    private static boolean isConcreteVersion(String version) {
+    public static boolean isConcreteVersion(String version) {
         if (version == null || version.isBlank()) {
             return false;
         }

@@ -19,7 +19,7 @@ UpgradeLens is a stateless Maven `pom.xml` upgrade analyzer. Paste a `pom.xml` i
 - **Backend:** Spring Boot 3.5 (`backend/`, Java 17+)
 - **Frontend:** React 19 + TypeScript + Vite + plain CSS (`frontend/`)
 - **Stateless:** No database, no authentication, no server-side persistence of pasted POMs.
-- **External data sources:** `endoflife.date` v1 (`java` and `spring-boot`) and `OSV.dev` (`POST /v1/querybatch`, `GET /v1/vulns/{id}`).
+- **External data sources:** `endoflife.date` v1 (`eclipse-temurin` and `spring-boot`) and `OSV.dev` (`POST /v1/querybatch`, `GET /v1/vulns/{id}`).
 - **Dev proxy:** Vite proxies `/api/*` requests to `http://localhost:8080`.
 
 ## Prerequisites
