@@ -52,6 +52,8 @@ export interface DependencyFinding {
   fixedVersion: string | null;
   fixNote: string | null;
   vulnerabilities: Vulnerability[];
+  latestStableVersion: string | null;
+  majorVersionBehind: boolean;
 }
 
 export interface RoadmapStep {

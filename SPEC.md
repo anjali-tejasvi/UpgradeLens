@@ -177,7 +177,7 @@ Java records in `backend` mirrored as TypeScript interfaces in `frontend/src/typ
 - `Severity`: `CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN`
 - `VersionSource`: `EXPLICIT | PROPERTY | DEPENDENCY_MANAGEMENT | BOM_MANAGED | UNRESOLVED`
 - `RuntimeComponent`: `product`, `currentVersion?`, `latestVersion?`, `isEol?`, `eolDate?`, `source`, `risk`, `notes?`
-- `DependencyFinding`: `groupId`, `artifactId`, `version?`, `versionResolved`, `versionSource`, `scope`, `optional`, `risk`, `reasons[]`, `fixedVersion?`, `fixNote?`, `vulnerabilities[]`
+- `DependencyFinding`: `groupId`, `artifactId`, `version?`, `versionResolved`, `versionSource`, `scope`, `optional`, `risk`, `reasons[]`, `fixedVersion?`, `fixNote?`, `vulnerabilities[]`, `latestStableVersion?`, `majorVersionBehind`
 - `Vulnerability`: `id`, `aliases[]`, `severity`, `cvssScore` (`null` in v1), `summary`, `fixedVersion?`, `url`
 - `RoadmapStep`: `order`, `phase` (`RUNTIME | FRAMEWORK | DEPENDENCY | VERIFY`), `title`, `fromVersion?`, `toVersion?`, `priority` (`HIGH | MEDIUM | LOW`), `isIntermediateStep`, `warnings[]`
 - `AnalysisSummary`: `totalDependencies`, `red`, `orange`, `green`, `unknown`, `totalVulnerabilities`
@@ -292,7 +292,7 @@ UpgradeLens/
 ## 10. Phase 2 Plan (Priority Order)
 
 1. **PR 8 — Live-testing quick wins (done):** Java EOL lookup via `eclipse-temurin` on `endoflife.date`, `FixedVersionSelector` flavour suffix matching (e.g., `-jre` vs `-android`) with fallback, and accurate patch/minor/major Spring Boot roadmap wording.
-2. **PR 9 — Maven Central latest-version client (done; not yet exposed in API or UI):** `MavenCentralClient` queries Maven Central `maven-metadata.xml` with hardened XML parsing, bounded response size, stable-version filtering, and 6h in-memory TTL caching; wiring into `AnalysisService`, the API contract, and the UI follows in later Phase 2 PRs.
+2. **PR 9 — Maven Central latest-version lookup (done; wired into API and UI):** `MavenCentralClient` queries Maven Central `maven-metadata.xml` with hardened XML parsing, bounded response size, stable-version filtering, and 6h in-memory TTL caching; wired into `AnalysisService` within the shared 12-second deadline to populate `latestStableVersion` and `majorVersionBehind` in `POST /api/v1/analyze`, the dependency table `Latest` column, and Markdown exports (without changing risk rules).
 3. **External BOM resolution:** Resolve versions managed by imported BOMs (such as `spring-cloud-dependencies`) rather than leaving them `UNRESOLVED`.
 4. **Versions-behind API fields:** Expose latest version and major/minor/patch versions-behind metadata on dependency findings.
 5. **Frontend UX enhancements:** Dependency filter, search, and sorting controls, `pom.xml` file upload, multiple sample POMs, and inline acronym tooltips.

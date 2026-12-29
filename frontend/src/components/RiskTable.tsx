@@ -54,6 +54,7 @@ export function RiskTable({ dependencies }: RiskTableProps) {
               <tr>
                 <th scope="col">Coordinate</th>
                 <th scope="col">Version</th>
+                <th scope="col">Latest</th>
                 <th scope="col">Scope</th>
                 <th scope="col">Risk</th>
                 <th scope="col">Reasons</th>
@@ -90,6 +91,18 @@ export function RiskTable({ dependencies }: RiskTableProps) {
                       >
                         {VERSION_SOURCE_LABEL[dep.versionSource]}
                       </span>
+                    </div>
+                  </td>
+                  <td>
+                    <div className="version-cell">
+                      {dep.latestStableVersion ? (
+                        <span className="mono-text">{dep.latestStableVersion}</span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                      {dep.majorVersionBehind ? (
+                        <span className="badge badge-neutral">major behind</span>
+                      ) : null}
                     </div>
                   </td>
                   <td>

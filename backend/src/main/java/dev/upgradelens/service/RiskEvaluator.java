@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import dev.upgradelens.client.EolLookupResult;
 import dev.upgradelens.client.EolLookupStatus;
@@ -30,6 +32,7 @@ public class RiskEvaluator {
 
     private static final String EOL_SOURCE = "endoflife.date";
     private static final int ORANGE_RUNWAY_MONTHS = 6;
+    private static final Pattern MAJOR_VERSION_PATTERN = Pattern.compile("^(\\d+)(?:[._+-].*)?$");
 
     private static final Comparator<DependencyFinding> DEPENDENCY_ORDER =
             Comparator.comparing(DependencyFinding::risk)
@@ -117,6 +120,11 @@ public class RiskEvaluator {
     }
 
     public DependencyFinding evaluateDependency(ParsedDependency dep, OsvDependencyResult osvResult) {
+        return evaluateDependency(dep, osvResult, null);
+    }
+
+    public DependencyFinding evaluateDependency(
+            ParsedDependency dep, OsvDependencyResult osvResult, String latestStableVersion) {
         Objects.requireNonNull(dep, "dep must not be null");
 
         List<OsvVulnerabilityDetail> rawVulns =
@@ -203,6 +211,9 @@ public class RiskEvaluator {
             fixNote = selection.fixNote();
         }
 
+        boolean majorVersionBehind = isMajorVersionBehind(
+                dep.versionResolved() ? dep.version() : null, latestStableVersion);
+
         return new DependencyFinding(
                 dep.groupId(),
                 dep.artifactId(),
@@ -215,7 +226,30 @@ public class RiskEvaluator {
                 reasons,
                 fixedVersion,
                 fixNote,
-                vulnerabilities);
+                vulnerabilities,
+                latestStableVersion,
+                majorVersionBehind);
+    }
+
+    static boolean isMajorVersionBehind(String currentVersion, String latestStableVersion) {
+        Integer currentMajor = parseMajor(currentVersion);
+        Integer latestMajor = parseMajor(latestStableVersion);
+        return currentMajor != null && latestMajor != null && latestMajor > currentMajor;
+    }
+
+    private static Integer parseMajor(String version) {
+        if (version == null || version.isBlank()) {
+            return null;
+        }
+        Matcher matcher = MAJOR_VERSION_PATTERN.matcher(version.trim());
+        if (!matcher.matches()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(matcher.group(1));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     public List<DependencyFinding> sortDependencies(List<DependencyFinding> findings) {

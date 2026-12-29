@@ -17,7 +17,9 @@ public record DependencyFinding(
         List<String> reasons,
         String fixedVersion,
         String fixNote,
-        List<Vulnerability> vulnerabilities) {
+        List<Vulnerability> vulnerabilities,
+        String latestStableVersion,
+        boolean majorVersionBehind) {
 
     public DependencyFinding {
         reasons = reasons == null ? List.of() : List.copyOf(reasons);

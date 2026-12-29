@@ -158,6 +158,34 @@ class RiskEvaluatorTest {
         assertThat(summary.totalVulnerabilities()).isEqualTo(3);
     }
 
+    @Test
+    void setsLatestStableVersionAndMajorVersionBehindWithoutChangingRisk() {
+        ParsedDependency behind = dep("org.apache.commons", "commons-text", "1.9", true, VersionSource.EXPLICIT);
+        DependencyFinding behindFinding = evaluator.evaluateDependency(
+                behind, OsvDependencyResult.clean("org.apache.commons", "commons-text", "1.9"), "2.1.0");
+        assertThat(behindFinding.latestStableVersion()).isEqualTo("2.1.0");
+        assertThat(behindFinding.majorVersionBehind()).isTrue();
+        assertThat(behindFinding.risk()).isEqualTo(RiskLevel.GREEN);
+
+        ParsedDependency sameMajor = dep("com.fasterxml.jackson.core", "jackson-databind", "2.13.3", true, VersionSource.EXPLICIT);
+        DependencyFinding sameMajorFinding = evaluator.evaluateDependency(
+                sameMajor, OsvDependencyResult.clean("com.fasterxml.jackson.core", "jackson-databind", "2.13.3"), "2.18.2");
+        assertThat(sameMajorFinding.latestStableVersion()).isEqualTo("2.18.2");
+        assertThat(sameMajorFinding.majorVersionBehind()).isFalse();
+
+        DependencyFinding nullLatestFinding = evaluator.evaluateDependency(
+                sameMajor, OsvDependencyResult.clean("com.fasterxml.jackson.core", "jackson-databind", "2.13.3"), null);
+        assertThat(nullLatestFinding.latestStableVersion()).isNull();
+        assertThat(nullLatestFinding.majorVersionBehind()).isFalse();
+
+        ParsedDependency unresolved = dep("com.example", "managed", null, false, VersionSource.UNRESOLVED);
+        DependencyFinding unresolvedFinding = evaluator.evaluateDependency(
+                unresolved, OsvDependencyResult.skipped("com.example", "managed", null, "unresolved"), "3.0.0");
+        assertThat(unresolvedFinding.latestStableVersion()).isEqualTo("3.0.0");
+        assertThat(unresolvedFinding.majorVersionBehind()).isFalse();
+        assertThat(unresolvedFinding.risk()).isEqualTo(RiskLevel.UNKNOWN);
+    }
+
     private static ParsedDependency dep(String groupId, String artifactId, String version, boolean resolved, VersionSource source) {
         return new ParsedDependency(groupId, artifactId, version, resolved, source, "compile", false);
     }

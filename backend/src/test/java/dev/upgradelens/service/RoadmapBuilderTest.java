@@ -61,7 +61,7 @@ class RoadmapBuilderTest {
                 "spring-boot", "3.2.5", "4.1.2", true, LocalDate.of(2024, 12, 31), "endoflife.date", RiskLevel.RED, null);
         DependencyFinding orangeDep = new DependencyFinding(
                 "com.fasterxml.jackson.core", "jackson-databind", "2.13.3", true, VersionSource.EXPLICIT,
-                "compile", false, RiskLevel.ORANGE, List.of("HIGH CVE"), "2.13.4.2", null, List.of());
+                "compile", false, RiskLevel.ORANGE, List.of("HIGH CVE"), "2.13.4.2", null, List.of(), null, false);
 
         List<RoadmapStep> steps = builder.build(java21, boot32, List.of(orangeDep));
 
@@ -148,6 +148,6 @@ class RoadmapBuilderTest {
     private static DependencyFinding redDependency(String g, String a, String v, String fix) {
         return new DependencyFinding(
                 g, a, v, true, VersionSource.EXPLICIT, "compile", false,
-                RiskLevel.RED, List.of("CRITICAL CVE"), fix, null, List.of());
+                RiskLevel.RED, List.of("CRITICAL CVE"), fix, null, List.of(), null, false);
     }
 }

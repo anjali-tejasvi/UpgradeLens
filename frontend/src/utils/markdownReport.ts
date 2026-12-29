@@ -42,10 +42,15 @@ function formatDependencyRow(dep: DependencyFinding): string {
     dep.versionResolved && dep.version
       ? dep.version
       : (dep.version ?? 'Unresolved');
+  const latest = dep.latestStableVersion
+    ? dep.majorVersionBehind
+      ? `${dep.latestStableVersion} (major behind)`
+      : dep.latestStableVersion
+    : '—';
   const scope = dep.optional ? `${dep.scope} (optional)` : dep.scope;
   const fix = dep.fixedVersion ?? dep.fixNote ?? '—';
 
-  return `| ${escapeCell(coordinate)} | ${escapeCell(version)} | ${escapeCell(dep.versionSource)} | ${escapeCell(scope)} | ${escapeCell(dep.risk)} | ${escapeCell(fix)} | ${formatVulnerabilitiesCell(dep.vulnerabilities)} |`;
+  return `| ${escapeCell(coordinate)} | ${escapeCell(version)} | ${escapeCell(latest)} | ${escapeCell(dep.versionSource)} | ${escapeCell(scope)} | ${escapeCell(dep.risk)} | ${escapeCell(fix)} | ${formatVulnerabilitiesCell(dep.vulnerabilities)} |`;
 }
 
 export function buildMarkdownReport(report: AnalysisReport): string {
@@ -94,9 +99,9 @@ export function buildMarkdownReport(report: AnalysisReport): string {
     lines.push('No dependencies were declared in this `pom.xml`.');
   } else {
     lines.push(
-      '| Coordinate | Version | Source | Scope | Risk | Fixed Version | Vulnerabilities |',
+      '| Coordinate | Version | Latest | Source | Scope | Risk | Fixed Version | Vulnerabilities |',
     );
-    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
     for (const dep of report.dependencies) {
       lines.push(formatDependencyRow(dep));
     }

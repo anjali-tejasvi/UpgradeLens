@@ -16,6 +16,8 @@ import dev.upgradelens.client.EndOfLifeClient;
 import dev.upgradelens.client.EolLookupResult;
 import dev.upgradelens.client.EolLookupStatus;
 import dev.upgradelens.client.EolProduct;
+import dev.upgradelens.client.MavenCentralClient;
+import dev.upgradelens.client.MavenCentralMetadataResult;
 import dev.upgradelens.client.OsvAffectedPackage;
 import dev.upgradelens.client.OsvAffectedRange;
 import dev.upgradelens.client.OsvBatchResult;
@@ -76,6 +78,9 @@ class AnalyzeControllerTest {
     @MockitoBean
     private OsvClient osvClient;
 
+    @MockitoBean
+    private MavenCentralClient mavenCentralClient;
+
     @Test
     void analyzeReturnsFullReportWithStubbedUpstreams() throws Exception {
         when(endOfLifeClient.lookup(EolProduct.JAVA, "11")).thenReturn(new EolLookupResult(
@@ -106,6 +111,12 @@ class AnalyzeControllerTest {
                                 List.of(jacksonVuln), false, List.of())),
                 false,
                 List.of()));
+        when(mavenCentralClient.lookup("org.springframework.boot", "spring-boot-starter-web"))
+                .thenReturn(MavenCentralMetadataResult.found(
+                        "org.springframework.boot:spring-boot-starter-web", "4.1.2", List.of("2.7.14", "4.1.2")));
+        when(mavenCentralClient.lookup("com.fasterxml.jackson.core", "jackson-databind"))
+                .thenReturn(MavenCentralMetadataResult.found(
+                        "com.fasterxml.jackson.core:jackson-databind", "2.18.2", List.of("2.13.3", "2.18.2")));
 
         mockMvc.perform(post("/api/v1/analyze")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -125,9 +136,13 @@ class AnalyzeControllerTest {
                 .andExpect(jsonPath("$.dependencies[0].artifactId").value("jackson-databind"))
                 .andExpect(jsonPath("$.dependencies[0].risk").value("ORANGE"))
                 .andExpect(jsonPath("$.dependencies[0].fixedVersion").value("2.13.4.2"))
+                .andExpect(jsonPath("$.dependencies[0].latestStableVersion").value("2.18.2"))
+                .andExpect(jsonPath("$.dependencies[0].majorVersionBehind").value(false))
                 .andExpect(jsonPath("$.dependencies[0].vulnerabilities[0].cvssScore").isEmpty())
                 .andExpect(jsonPath("$.dependencies[1].artifactId").value("spring-boot-starter-web"))
                 .andExpect(jsonPath("$.dependencies[1].risk").value("GREEN"))
+                .andExpect(jsonPath("$.dependencies[1].latestStableVersion").value("4.1.2"))
+                .andExpect(jsonPath("$.dependencies[1].majorVersionBehind").value(true))
                 .andExpect(jsonPath("$.roadmap.length()").value(3))
                 .andExpect(jsonPath("$.roadmap[0].phase").value("RUNTIME"))
                 .andExpect(jsonPath("$.roadmap[1].isIntermediateStep").value(true))
@@ -147,6 +162,12 @@ class AnalyzeControllerTest {
                         OsvDependencyResult.clean("com.fasterxml.jackson.core", "jackson-databind", "2.13.3")),
                 false,
                 List.of()));
+        when(mavenCentralClient.lookup("org.springframework.boot", "spring-boot-starter-web"))
+                .thenReturn(MavenCentralMetadataResult.found(
+                        "org.springframework.boot:spring-boot-starter-web", "4.1.2", List.of("4.1.2")));
+        when(mavenCentralClient.lookup("com.fasterxml.jackson.core", "jackson-databind"))
+                .thenReturn(MavenCentralMetadataResult.unavailable(
+                        "com.fasterxml.jackson.core:jackson-databind", "Maven Central returned HTTP 500."));
 
         mockMvc.perform(post("/api/v1/analyze")
                         .contentType(MediaType.APPLICATION_JSON)
