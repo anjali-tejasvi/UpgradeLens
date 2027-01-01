@@ -9,6 +9,7 @@ UpgradeLens is a stateless Maven `pom.xml` upgrade analyzer. Paste a `pom.xml` i
 - **Java & Spring Boot EOL status:** Detects Java and Spring Boot versions from `pom.xml` and checks OSS support status via `endoflife.date` v1.
 - **Dependency CVE lookup:** Queries `OSV.dev` (`querybatch` + `vulns/{id}`) for declared dependencies, including `test` and `optional` scopes.
 - **Latest stable versions:** Queries Maven Central `maven-metadata.xml` to display each dependency's latest stable version and flags dependencies that are a major version behind.
+- **What to fix first:** Highlights up to 5 top-priority dependencies (`RED`, then major-version-behind, then `ORANGE`) in the UI and Markdown report.
 - **Deterministic risk classification:** Evaluates runtime components and dependencies using strict `RED -> ORANGE -> GREEN -> UNKNOWN` precedence with human-readable reasons and non-downgrade `fixedVersion` selection.
 - **Staged upgrade roadmap:** Generates up to 3 ordered steps without direct cross-major Spring Boot jumps (for example, `2.7.14 -> 3.x -> 4.x`) and includes breaking-change migration warnings.
 - **Partial-data transparency:** Displays a warning banner whenever any upstream lookup fails, times out, hits a cap, or a dependency version cannot be resolved.

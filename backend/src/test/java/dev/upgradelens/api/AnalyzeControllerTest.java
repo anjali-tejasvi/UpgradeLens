@@ -146,7 +146,13 @@ class AnalyzeControllerTest {
                 .andExpect(jsonPath("$.roadmap.length()").value(3))
                 .andExpect(jsonPath("$.roadmap[0].phase").value("RUNTIME"))
                 .andExpect(jsonPath("$.roadmap[1].isIntermediateStep").value(true))
-                .andExpect(jsonPath("$.roadmap[2].toVersion").value("4.1.2"));
+                .andExpect(jsonPath("$.roadmap[2].toVersion").value("4.1.2"))
+                .andExpect(jsonPath("$.fixFirst.length()").value(1))
+                .andExpect(jsonPath("$.fixFirst[0].dependency").value("com.fasterxml.jackson.core:jackson-databind"))
+                .andExpect(jsonPath("$.fixFirst[0].currentVersion").value("2.13.3"))
+                .andExpect(jsonPath("$.fixFirst[0].latestStableVersion").value("2.18.2"))
+                .andExpect(jsonPath("$.fixFirst[0].risk").value("ORANGE"))
+                .andExpect(jsonPath("$.fixFirst[0].reason").value(containsString("CVE-2022-42003")));
     }
 
     @Test

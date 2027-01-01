@@ -33,6 +33,7 @@ import dev.upgradelens.config.OsvProperties;
 import dev.upgradelens.model.AnalysisReport;
 import dev.upgradelens.model.AnalysisSummary;
 import dev.upgradelens.model.DependencyFinding;
+import dev.upgradelens.model.FixFirstItem;
 import dev.upgradelens.model.RoadmapStep;
 import dev.upgradelens.model.RuntimeComponent;
 import dev.upgradelens.model.RuntimeSection;
@@ -177,6 +178,7 @@ public class AnalysisService {
         List<DependencyFinding> sortedFindings = riskEvaluator.sortDependencies(rawFindings);
         AnalysisSummary summary = riskEvaluator.summarize(sortedFindings);
         List<RoadmapStep> roadmap = roadmapBuilder.build(javaComponent, bootComponent, sortedFindings);
+        List<FixFirstItem> fixFirst = riskEvaluator.selectFixFirst(sortedFindings);
 
         return new AnalysisReport(
                 clock.instant(),
@@ -185,7 +187,8 @@ public class AnalysisService {
                 new RuntimeSection(javaComponent, bootComponent),
                 summary,
                 sortedFindings,
-                roadmap);
+                roadmap,
+                fixFirst);
     }
 
     private EolLookupResult lookupEolWithinDeadline(EolProduct product, String version, Instant deadline) {

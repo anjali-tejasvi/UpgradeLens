@@ -71,6 +71,22 @@ export function buildMarkdownReport(report: AnalysisReport): string {
   }
 
   lines.push('');
+  lines.push('## What to Fix First');
+  lines.push('');
+  if (report.fixFirst.length === 0) {
+    lines.push('Nothing urgent to fix first.');
+  } else {
+    report.fixFirst.forEach((item, index) => {
+      const current = item.currentVersion ?? '—';
+      const latest = item.latestStableVersion ?? '—';
+      const safeReason = item.reason.replace(/\r?\n/g, ' ');
+      lines.push(
+        `${index + 1}. **${item.dependency}** (\`${current}\` -> \`${latest}\`) — **${item.risk}** — ${safeReason}`,
+      );
+    });
+  }
+
+  lines.push('');
   lines.push('## Runtime');
   lines.push('');
   lines.push(

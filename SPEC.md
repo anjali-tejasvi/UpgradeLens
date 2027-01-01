@@ -180,8 +180,9 @@ Java records in `backend` mirrored as TypeScript interfaces in `frontend/src/typ
 - `DependencyFinding`: `groupId`, `artifactId`, `version?`, `versionResolved`, `versionSource`, `scope`, `optional`, `risk`, `reasons[]`, `fixedVersion?`, `fixNote?`, `vulnerabilities[]`, `latestStableVersion?`, `majorVersionBehind`
 - `Vulnerability`: `id`, `aliases[]`, `severity`, `cvssScore` (`null` in v1), `summary`, `fixedVersion?`, `url`
 - `RoadmapStep`: `order`, `phase` (`RUNTIME | FRAMEWORK | DEPENDENCY | VERIFY`), `title`, `fromVersion?`, `toVersion?`, `priority` (`HIGH | MEDIUM | LOW`), `isIntermediateStep`, `warnings[]`
+- `FixFirstItem`: `dependency`, `currentVersion?`, `latestStableVersion?`, `risk`, `reason` (up to 5 items ordered `RED`, then `majorVersionBehind=true`, then `ORANGE`; excludes `GREEN`/`UNKNOWN`)
 - `AnalysisSummary`: `totalDependencies`, `red`, `orange`, `green`, `unknown`, `totalVulnerabilities`
-- `AnalysisReport`: `analyzedAt`, `partialData`, `warnings[]`, `runtime { java, springBoot }`, `summary`, `dependencies[]`, `roadmap[]`
+- `AnalysisReport`: `analyzedAt`, `partialData`, `warnings[]`, `runtime { java, springBoot }`, `summary`, `dependencies[]`, `roadmap[]`, `fixFirst[]`
 
 ---
 

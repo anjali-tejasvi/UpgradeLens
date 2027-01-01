@@ -76,6 +76,14 @@ export interface AnalysisSummary {
   totalVulnerabilities: number;
 }
 
+export interface FixFirstItem {
+  dependency: string;
+  currentVersion: string | null;
+  latestStableVersion: string | null;
+  risk: RiskLevel;
+  reason: string;
+}
+
 export interface AnalysisReport {
   analyzedAt: string;
   partialData: boolean;
@@ -84,4 +92,5 @@ export interface AnalysisReport {
   summary: AnalysisSummary;
   dependencies: DependencyFinding[];
   roadmap: RoadmapStep[];
+  fixFirst: FixFirstItem[];
 }

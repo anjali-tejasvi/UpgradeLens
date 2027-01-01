@@ -15,6 +15,7 @@ import dev.upgradelens.client.OsvLookupStatus;
 import dev.upgradelens.client.OsvVulnerabilityDetail;
 import dev.upgradelens.model.AnalysisSummary;
 import dev.upgradelens.model.DependencyFinding;
+import dev.upgradelens.model.FixFirstItem;
 import dev.upgradelens.model.RiskLevel;
 import dev.upgradelens.model.RuntimeComponent;
 import dev.upgradelens.model.Severity;
@@ -184,6 +185,67 @@ class RiskEvaluatorTest {
         assertThat(unresolvedFinding.latestStableVersion()).isEqualTo("3.0.0");
         assertThat(unresolvedFinding.majorVersionBehind()).isFalse();
         assertThat(unresolvedFinding.risk()).isEqualTo(RiskLevel.UNKNOWN);
+    }
+
+    @Test
+    void selectsFixFirstInPriorityOrderExcludesGreenAndUnknownAndCapsAtFive() {
+        DependencyFinding redA = evaluator.evaluateDependency(
+                dep("a.group", "red-a", "1.0.0", true, VersionSource.EXPLICIT),
+                OsvDependencyResult.found("a.group", "red-a", "1.0.0",
+                        List.of(vuln("GHSA-r1", "CVE-2024-1001", Severity.CRITICAL, "pkg:maven/a.group/red-a", "1.1.0")),
+                        false, List.of()),
+                "1.2.0");
+        DependencyFinding orangeNotBehind = evaluator.evaluateDependency(
+                dep("a.group", "orange-plain", "2.1.0", true, VersionSource.EXPLICIT),
+                OsvDependencyResult.found("a.group", "orange-plain", "2.1.0",
+                        List.of(vuln("GHSA-o1", "CVE-2024-2001", Severity.HIGH, "pkg:maven/a.group/orange-plain", "2.2.0")),
+                        false, List.of()),
+                "2.5.0");
+        DependencyFinding orangeMajorBehind = evaluator.evaluateDependency(
+                dep("z.group", "orange-behind", "1.0.0", true, VersionSource.EXPLICIT),
+                OsvDependencyResult.found("z.group", "orange-behind", "1.0.0",
+                        List.of(vuln("GHSA-o2", "CVE-2024-2002", Severity.HIGH, "pkg:maven/z.group/orange-behind", "1.1.0")),
+                        false, List.of()),
+                "3.0.0");
+        DependencyFinding greenMajorBehind = evaluator.evaluateDependency(
+                dep("b.group", "green-behind", "1.0.0", true, VersionSource.EXPLICIT),
+                OsvDependencyResult.clean("b.group", "green-behind", "1.0.0"),
+                "4.0.0");
+        DependencyFinding unknownDep = evaluator.evaluateDependency(
+                dep("c.group", "unknown-lib", null, false, VersionSource.UNRESOLVED),
+                OsvDependencyResult.skipped("c.group", "unknown-lib", null, "unresolved"),
+                "2.0.0");
+
+        List<DependencyFinding> sorted = evaluator.sortDependencies(
+                List.of(unknownDep, greenMajorBehind, orangeMajorBehind, orangeNotBehind, redA));
+        List<FixFirstItem> fixFirst = evaluator.selectFixFirst(sorted);
+
+        assertThat(fixFirst).extracting(FixFirstItem::dependency)
+                .containsExactly("a.group:red-a", "z.group:orange-behind", "a.group:orange-plain");
+        assertThat(fixFirst.get(0).risk()).isEqualTo(RiskLevel.RED);
+        assertThat(fixFirst.get(0).reason()).contains("CRITICAL CVE (CVE-2024-1001)");
+        assertThat(fixFirst.get(1).risk()).isEqualTo(RiskLevel.ORANGE);
+        assertThat(fixFirst.get(1).reason()).isEqualTo("Major version behind — latest stable is 3.0.0");
+        assertThat(fixFirst.get(2).risk()).isEqualTo(RiskLevel.ORANGE);
+        assertThat(fixFirst.get(2).reason()).contains("HIGH CVE (CVE-2024-2001)");
+
+        // Empty when all findings are GREEN
+        assertThat(evaluator.selectFixFirst(List.of(greenMajorBehind))).isEmpty();
+
+        // Cap at 5 items while preserving report order within the same group
+        List<DependencyFinding> sevenReds = java.util.stream.IntStream.rangeClosed(1, 7)
+                .mapToObj(i -> evaluator.evaluateDependency(
+                        dep("g" + i, "art" + i, "1.0.0", true, VersionSource.EXPLICIT),
+                        OsvDependencyResult.found("g" + i, "art" + i, "1.0.0",
+                                List.of(vuln("GHSA-" + i, "CVE-2024-000" + i, Severity.CRITICAL,
+                                        "pkg:maven/g" + i + "/art" + i, "1.1.0")),
+                                false, List.of()),
+                        "1.2.0"))
+                .toList();
+        List<FixFirstItem> capped = evaluator.selectFixFirst(sevenReds);
+        assertThat(capped).hasSize(5);
+        assertThat(capped).extracting(FixFirstItem::dependency)
+                .containsExactly("g1:art1", "g2:art2", "g3:art3", "g4:art4", "g5:art5");
     }
 
     private static ParsedDependency dep(String groupId, String artifactId, String version, boolean resolved, VersionSource source) {

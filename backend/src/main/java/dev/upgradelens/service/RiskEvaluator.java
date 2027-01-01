@@ -16,6 +16,7 @@ import dev.upgradelens.client.OsvLookupStatus;
 import dev.upgradelens.client.OsvVulnerabilityDetail;
 import dev.upgradelens.model.AnalysisSummary;
 import dev.upgradelens.model.DependencyFinding;
+import dev.upgradelens.model.FixFirstItem;
 import dev.upgradelens.model.RiskLevel;
 import dev.upgradelens.model.RuntimeComponent;
 import dev.upgradelens.model.Severity;
@@ -280,5 +281,65 @@ public class RiskEvaluator {
             totalVulns += finding.vulnerabilities().size();
         }
         return new AnalysisSummary(findings.size(), red, orange, green, unknown, totalVulns);
+    }
+
+    /**
+     * Selects up to 5 priority dependencies in order: RED first, then majorVersionBehind=true,
+     * then remaining ORANGE findings. Preserves existing report order within each group and
+     * excludes GREEN and UNKNOWN findings.
+     */
+    public List<FixFirstItem> selectFixFirst(List<DependencyFinding> sortedFindings) {
+        if (sortedFindings == null || sortedFindings.isEmpty()) {
+            return List.of();
+        }
+        int maxItems = 5;
+        List<FixFirstItem> result = new ArrayList<>(maxItems);
+
+        // 1. RED findings
+        for (DependencyFinding dep : sortedFindings) {
+            if (result.size() >= maxItems) {
+                return List.copyOf(result);
+            }
+            if (dep.risk() == RiskLevel.RED) {
+                result.add(toFixFirstItem(dep, false));
+            }
+        }
+
+        // 2. majorVersionBehind=true (excluding RED already added, and excluding GREEN/UNKNOWN)
+        for (DependencyFinding dep : sortedFindings) {
+            if (result.size() >= maxItems) {
+                return List.copyOf(result);
+            }
+            if (dep.risk() == RiskLevel.ORANGE && dep.majorVersionBehind()) {
+                result.add(toFixFirstItem(dep, true));
+            }
+        }
+
+        // 3. Remaining ORANGE findings
+        for (DependencyFinding dep : sortedFindings) {
+            if (result.size() >= maxItems) {
+                return List.copyOf(result);
+            }
+            if (dep.risk() == RiskLevel.ORANGE && !dep.majorVersionBehind()) {
+                result.add(toFixFirstItem(dep, false));
+            }
+        }
+
+        return List.copyOf(result);
+    }
+
+    private static FixFirstItem toFixFirstItem(DependencyFinding dep, boolean highlightMajorBehind) {
+        String dependency = dep.groupId() + ":" + dep.artifactId();
+        String reason;
+        if (highlightMajorBehind && dep.latestStableVersion() != null) {
+            reason = "Major version behind — latest stable is " + dep.latestStableVersion();
+        } else if (!dep.reasons().isEmpty()) {
+            reason = dep.reasons().get(0);
+        } else if (dep.majorVersionBehind() && dep.latestStableVersion() != null) {
+            reason = "Major version behind — latest stable is " + dep.latestStableVersion();
+        } else {
+            reason = dep.risk() == RiskLevel.RED ? "Critical risk" : "High risk";
+        }
+        return new FixFirstItem(dependency, dep.version(), dep.latestStableVersion(), dep.risk(), reason);
     }
 }

@@ -9,6 +9,7 @@ import {
 } from 'react-icons/lu';
 import { AnalyzeApiError, analyzePom } from './api/analyze.ts';
 import { CopyMarkdownButton } from './components/CopyMarkdownButton.tsx';
+import { FixFirstList } from './components/FixFirstList.tsx';
 import { PomInput } from './components/PomInput.tsx';
 import { RiskTable } from './components/RiskTable.tsx';
 import { RoadmapView } from './components/RoadmapView.tsx';
@@ -320,6 +321,7 @@ function App() {
 
             <RuntimeCards runtime={report.runtime} />
             <RoadmapView roadmap={report.roadmap} report={report} />
+            <FixFirstList items={report.fixFirst} />
             <RiskTable dependencies={report.dependencies} />
           </div>
         ) : null}
